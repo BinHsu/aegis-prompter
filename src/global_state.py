@@ -8,6 +8,7 @@ import audio_archive
 import postmeeting
 from dialogue_buffer import DialogueBuffer
 import system_audio
+import translation
 from audio_devices import SYSTEM_DEFAULT_INPUT
 from transcriber import Transcriber, release_models
 
@@ -104,6 +105,17 @@ class GlobalState:
         self.archive_dir = ""
         self.archive_paths = {}
         self.session_id = ""
+
+        # Optional bilingual subtitles (`docs/decisions/0017`). Both are per-session and `None`
+        # outside one: the choice is made on the pre-flight panel, committed at Start, read-only
+        # until Stop, and never persisted -- off is what a fresh process, a new Start and every
+        # Stop all return to. `translation_backend_factory` is a seam so the tests inject a fake;
+        # production uses `translation.build_local_backend`, which returns `None` until a model has
+        # been chosen and authorized.
+        self.translation = None
+        self.translation_service = None
+        self.translation_notice = ""
+        self.translation_backend_factory = translation.build_local_backend
 
 
         # Background worker for RAG matching
@@ -207,7 +219,7 @@ class GlobalState:
             return resolved
 
     def start_recording(self, enable_rag=True, enable_llm=False, archive_audio=False,
-                        archive_dir=""):
+                        archive_dir="", translation_settings=None):
         """Opens the audio streams and begins a session (Thread-safe).
 
         Requires `warm_up()` to have run -- this is the explicit operator action, and it is the
@@ -271,6 +283,8 @@ class GlobalState:
                 "tracks": self.archive_paths,
             })
 
+            self._start_translation(translation_settings)
+
             # The system-audio tap starts here and nowhere else: creating a tap *is* capture
             # (R25), and this is the explicit operator action. It must also happen before any
             # stream is opened -- publishing the device re-initialises PortAudio, which destroys
@@ -283,6 +297,9 @@ class GlobalState:
             # Each track gets its own file and they are never mixed (R2). The lab WAV feed
             # bypasses the audio callback entirely, so a V52 run archives nothing -- correct,
             # since the source file already exists on disk.
+            # After `_start_system_audio`, which may have dropped the Participant transcriber, and
+            # before either starts, so the first turn of the session already has its listener.
+            self._attach_translation_listeners()
             self.transcriber_me.start(
                 open_input_stream=not bool(v52_feed),
                 archive_path=self.archive_paths.get(audio_archive.TRACK_MIC),
@@ -319,6 +336,53 @@ class GlobalState:
 
             return True
 
+
+    def _start_translation(self, translation_settings):
+        """Arm the optional translation track for this session. Caller holds `_state_lock`.
+
+        **Cannot fail Start.** A session that did not ask for translation gets no thread and no
+        backend. One that asked but has no backend to run it -- none is wired yet, or it failed to
+        build -- continues as plain transcription and says why in `translation_notice`, which the
+        running view shows (R39). Nothing falls back to anything else: there is no second backend.
+        """
+        self.translation = None
+        self.translation_service = None
+        self.translation_notice = ""
+        settings = translation.TranslationSettings.from_arming(translation_settings)
+        if not settings.enabled:
+            return
+        try:
+            backend = self.translation_backend_factory(settings)
+        except Exception as exc:
+            logger.error("❌ [Translation] backend failed to build")
+            backend = None
+        if backend is None:
+            self.translation_notice = ("Translation was requested but no local translation model "
+                                       "could be loaded. Transcription continues without it.")
+            logger.warning("⚠️ [Translation] No backend; this session runs without translation.")
+            return
+        # The derived bilingual copy exists only for a session that really enabled translation: a
+        # backend was built, so this point is reached. Creating it can fail (no space, a name that
+        # is already taken); that costs the copy, never the session, and the operator is told.
+        companion = None
+        try:
+            companion = translation.BilingualCompanion.create(
+                translation.companion_path(self.buffer.session_file), self.session_id, settings,
+                os.path.basename(self.buffer.session_file))
+        except Exception:
+            logger.error("❌ [Translation] the bilingual copy could not be created")
+            self.translation_notice = ("The bilingual copy could not be created, so this "
+                                       "meeting's translation is shown on screen only. "
+                                       "Transcription is unaffected.")
+        self.translation = settings
+        self.translation_service = translation.TranslationService(
+            self.buffer, backend, settings, self.session_id, companion=companion)
+
+    def _attach_translation_listeners(self):
+        service = self.translation_service
+        for transcriber in (self.transcriber_me, self.transcriber_other):
+            if transcriber is not None:
+                transcriber.turn_listener = service.on_turn if service is not None else None
 
     def _start_system_audio(self):
         """Bring up the Participant source. Caller holds `_state_lock`.
@@ -375,6 +439,19 @@ class GlobalState:
                 self.transcriber_me.stop()
             if self.transcriber_other:
                 self.transcriber_other.stop()
+
+            # After the transcribers, whose threads are the only producers, and before the session
+            # record closes. The worker is joined and its queue discarded: a translation that
+            # lands after Stop would write into a session that has ended. Translation text lived
+            # in memory only, so nothing needs flushing, and the settings return to off.
+            if self.translation_service is not None:
+                self.translation_service.shutdown()
+            for transcriber in (self.transcriber_me, self.transcriber_other):
+                if transcriber is not None:
+                    transcriber.turn_listener = None
+            self.translation = None
+            self.translation_service = None
+            self.translation_notice = ""
 
             self._close_session_record()
 

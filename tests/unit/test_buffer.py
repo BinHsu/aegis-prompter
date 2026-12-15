@@ -172,7 +172,11 @@ def _transcript():
     source = open(path, encoding="utf-8").read()
     start = source.index("def _transcript_html(")
     end = source.index("\ndef render_preflight(", start)
-    namespace = {"html": __import__("html")}
+    # `app.py` imports `translation` at module scope, and the slice below now uses it (the optional
+    # second line under a turn). Supplied here rather than executed: this helper never runs the
+    # script, only the renderer.
+    import translation
+    namespace = {"html": __import__("html"), "translation": translation}
     exec(compile(source[start:end], path, "exec"), namespace)
     return namespace["_transcript_html"]
 

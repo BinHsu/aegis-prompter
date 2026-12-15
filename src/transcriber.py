@@ -76,8 +76,15 @@ def resolve_backend(model_path, initial_prompt=None):
             compression_ratio_threshold=2.4,
             initial_prompt=initial_prompt,
         )
+        # The `language` key is already in the dict this call returns (one code for the whole call,
+        # no score). Kept on the callable rather than returned, because every caller of this
+        # function -- relisten, the measurement tools, the tests -- expects `callable(audio) -> text`.
+        # Read by the one inference thread of the owning `Transcriber` right after the call returns,
+        # so there is no second reader to race.
+        _whisper.last_language = result.get("language")
         return (result.get("text") or "").strip()
 
+    _whisper.last_language = None
     return family["id"], _whisper
 
 
@@ -193,7 +200,13 @@ class Transcriber:
         # else: the choice is known before the streams open, so the writer never has to be
         # attachable to a running capture.
         self.archive = None
-        
+
+        # Optional `callable(role, turn_id, text, language, duration_s)`, set by `GlobalState` for a
+        # session that armed translation and `None` otherwise. Called after `add_entry` has
+        # returned, so the transcript line is already final and verbatim whatever the listener does
+        # (`docs/decisions/0017`). It must not block; a failure in it is logged, never raised.
+        self.turn_listener = None
+
         self.backend_kind, self._transcribe = resolve_backend(self.model_path)
 
         # Pre-load the model safely into the NPU
@@ -356,6 +369,7 @@ class Transcriber:
                 with NPU_LOCK:
                     lock_acquired = time.monotonic()
                     text = self._transcribe(audio_float32)
+                    language = getattr(self._transcribe, "last_language", None)
                 finished = time.monotonic()
                 lock_wait_ms = (lock_acquired - start_time) * 1000
                 npu_ms = (finished - lock_acquired) * 1000
@@ -380,7 +394,15 @@ class Transcriber:
                 if is_acceptable(text):
                     # Append latency to log
                     logger.info(f"[{self.role}] Transcribed in {elapsed_ms:.0f}ms: {text}")
-                    self.buffer.add_entry(self.role, text)
+                    turn_id = self.buffer.add_entry(self.role, text)
+                    listener = self.turn_listener
+                    if listener is not None and turn_id is not None:
+                        try:
+                            listener(self.role, turn_id, text, language,
+                                     len(audio_float32) / self.sample_rate)
+                        except Exception as exc:
+                            # Nothing from the exception: its message can quote the transcript.
+                            logger.error(f"[{self.role}] turn listener failed")
 
             except Exception as e:
                 logger.error(f"[{self.role}] Exception in inference thread: {e}")

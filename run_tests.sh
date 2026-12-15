@@ -14,8 +14,18 @@ if [ ! -f "$PYTHON_BIN" ]; then
 fi
 
 # 3. Ensure testing utilities are available
-echo "📦 [1/4] Checking and installing unit testing dependencies..."
-"$PYTHON_BIN" -m pip install pytest pytest-mock -q
+# AEGIS_SKIP_TEST_INSTALL=1 skips the pip install (no network, no package change) and instead
+# requires pytest and pytest-mock to be importable already. Unset, behaviour is unchanged.
+if [ "${AEGIS_SKIP_TEST_INSTALL:-}" = "1" ]; then
+    echo "📦 [1/4] AEGIS_SKIP_TEST_INSTALL=1: not installing; checking pytest and pytest-mock..."
+    if ! "$PYTHON_BIN" -c "import pytest, pytest_mock" 2>/dev/null; then
+        echo "❌ ERROR: pytest and pytest-mock must already be installed when AEGIS_SKIP_TEST_INSTALL=1."
+        exit 1
+    fi
+else
+    echo "📦 [1/4] Checking and installing unit testing dependencies..."
+    "$PYTHON_BIN" -m pip install pytest pytest-mock -q
+fi
 
 # 4. Keep the generated file map in sync with the code (stdlib only, never hand-edited)
 echo "🗺️ [2/4] Regenerating FILEMAP.md from the current source tree..."

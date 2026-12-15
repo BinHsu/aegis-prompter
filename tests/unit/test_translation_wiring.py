@@ -1,0 +1,661 @@
+"""Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
+pre-flight panel and the running view. No weights, no network, no device -- the audio stack is
+replaced with mocks the way `test_rag_gate.py` does it, because this machine's venv cannot always
+import it.
+
+What each group protects:
+
+- **Transcriber** -- the listener sees every accepted turn and cannot break one; a rejected turn
+  (R37) never reaches it; the language code is read from the result `mlx_whisper` already returns.
+- **GlobalState** -- translation off means no thread and no backend; a session that asks for it
+  without a backend still starts (**R24**, **R25**); Stop leaves nothing behind.
+- **Screens** -- off by default, never stored, hidden with a reason when nothing can run it, and
+  English chrome around content that is escaped.
+"""
+import logging
+import os
+import sys
+import tempfile
+import threading
+import time
+from unittest.mock import MagicMock
+
+import numpy as np
+import pytest
+
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SRC = os.path.join(REPO, "src")
+sys.path.insert(0, SRC)
+
+import bootstrap  # noqa: E402
+import translation as tr  # noqa: E402
+
+
+def wait_for(predicate, timeout=5.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if predicate():
+            return True
+        time.sleep(0.005)
+    return predicate()
+
+
+class FakeBackend(tr.TranslatorBackend):
+    def __init__(self, reply="譯文"):
+        self.reply = reply
+        self.closed = 0
+
+    def translate(self, text, target, glossary):
+        yield self.reply
+
+    def close(self):
+        self.closed += 1
+
+
+@pytest.fixture
+def audio_stack(monkeypatch):
+    """`transcriber` and `global_state` imported over mocked audio packages, then removed again."""
+    for name in ("webrtcvad", "sounddevice", "mlx_whisper"):
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    for name in ("transcriber", "global_state", "local_advisor"):
+        monkeypatch.delitem(sys.modules, name, raising=False)
+    import transcriber
+    import global_state
+    global_state.GlobalState._instance = None
+    yield transcriber, global_state
+    global_state.GlobalState._instance = None
+    for name in ("transcriber", "global_state"):
+        sys.modules.pop(name, None)
+
+
+# ---------------------------------------------------------------- transcriber
+
+def test_the_backend_keeps_the_language_code_whisper_already_returned(audio_stack, monkeypatch):
+    transcriber, _ = audio_stack
+    fake = sys.modules["mlx_whisper"]
+    fake.transcribe.return_value = {"text": " hello there ", "language": "en", "segments": []}
+    kind, call = transcriber.resolve_backend("mlx-community/whisper-large-v3-turbo")
+    assert call.last_language is None                    # nothing yet
+    assert call(np.zeros(16000, dtype=np.float32)) == "hello there"   # still `callable -> text`
+    assert call.last_language == "en"
+    fake.transcribe.return_value = {"text": "你好", "language": "zh"}
+    call(np.zeros(16000, dtype=np.float32))
+    assert call.last_language == "zh"
+
+
+class _Buf:
+    """Records what the transcriber hands the buffer, and returns turn ids like the real one."""
+
+    def __init__(self):
+        self.entries = []
+
+    def add_entry(self, role, text):
+        self.entries.append((role, text))
+        return len(self.entries)
+
+
+def _transcriber(audio_stack, monkeypatch, text, language, buffer):
+    transcriber, _ = audio_stack
+    monkeypatch.setattr(transcriber, "NPU_LOCK", threading.Lock())
+
+    def backend(audio):
+        return text
+    backend.last_language = language
+    monkeypatch.setattr(transcriber, "resolve_backend", lambda model_path: ("stub", backend))
+    return transcriber.Transcriber(device_idx=None, role="Participant", buffer_instance=buffer)
+
+
+def _run_once(t, seconds=2.0):
+    audio = np.zeros(int(t.sample_rate * seconds), dtype=np.float32)
+    t.is_running = True
+    thread = threading.Thread(target=t._inference_thread, daemon=True)
+    thread.start()
+    t.inference_queue.put((audio, time.monotonic()))
+    wait_for(lambda: t.inference_queue.empty())
+    time.sleep(0.3)
+    t.is_running = False
+    thread.join(timeout=5)
+
+
+def test_the_listener_gets_role_turn_text_language_and_duration(audio_stack, monkeypatch):
+    buf = _Buf()
+    t = _transcriber(audio_stack, monkeypatch, "please open the budget", "en", buf)
+    seen = []
+    t.turn_listener = lambda *a: seen.append(a)
+    _run_once(t, seconds=2.0)
+    assert buf.entries == [("Participant", "please open the budget")]
+    assert seen == [("Participant", 1, "please open the budget", "en", pytest.approx(2.0))]
+
+
+def test_with_no_listener_the_transcript_path_is_what_it_was(audio_stack, monkeypatch):
+    buf = _Buf()
+    t = _transcriber(audio_stack, monkeypatch, "please open the budget", "en", buf)
+    assert t.turn_listener is None
+    _run_once(t)
+    assert buf.entries == [("Participant", "please open the budget")]
+
+
+def test_a_listener_that_raises_cannot_lose_the_line_and_its_message_is_not_logged(
+        audio_stack, monkeypatch, caplog):
+    buf = _Buf()
+    t = _transcriber(audio_stack, monkeypatch, "the secret sentence", "en", buf)
+    caplog.set_level(logging.INFO)
+
+    def boom(*args):
+        raise RuntimeError("leaked: the secret sentence")
+    t.turn_listener = boom
+    _run_once(t)
+    assert buf.entries == [("Participant", "the secret sentence")]       # transcript intact
+    messages = " ".join(r.getMessage() for r in caplog.records if "listener" in r.getMessage())
+    assert "turn listener failed" in messages
+    assert "leaked" not in messages and "RuntimeError" not in messages
+
+
+def test_a_rejected_turn_never_reaches_the_listener(audio_stack, monkeypatch):
+    """R37: whatever `is_acceptable` drops produces no line and therefore no translation."""
+    from text_filters import is_acceptable
+    rejected = next(c for c in ("", " ", ".", "。", "...") if not is_acceptable(c))
+    buf = _Buf()
+    t = _transcriber(audio_stack, monkeypatch, rejected, "en", buf)
+    seen = []
+    t.turn_listener = lambda *a: seen.append(a)
+    _run_once(t)
+    assert buf.entries == [] and seen == []
+
+
+# ---------------------------------------------------------------- GlobalState
+
+@pytest.fixture
+def state(audio_stack, tmp_path):
+    _, gs = audio_stack
+    s = gs.GlobalState()
+    s.transcriber_me = MagicMock()
+    s.transcriber_me.turn_listener = None
+    s.transcriber_other = MagicMock()
+    s.transcriber_other.turn_listener = None
+    s.transcriber_other.device_idx = 0
+    s.is_warm = True
+    s._start_system_audio = lambda: None
+    real_start = s.buffer.start_session
+    s.buffer.start_session = lambda sid, history_dir="history", retention=None: real_start(
+        sid, history_dir=str(tmp_path / "history"), retention=retention)
+    s.history_dir = str(tmp_path / "history")
+    yield s
+    s.is_running = False
+
+
+def _threads(prefix="translation-"):
+    return [t for t in threading.enumerate() if t.name.startswith(prefix)]
+
+
+def test_translation_off_means_no_thread_no_backend_and_no_listener(state):
+    calls = []
+    state.translation_backend_factory = lambda settings: calls.append(settings)
+    before = len(_threads())
+    assert state.start_recording(enable_rag=False) is True
+    assert calls == [] and state.translation is None and state.translation_service is None
+    assert len(_threads()) == before
+    assert state.transcriber_me.turn_listener is None
+    assert state.transcriber_other.turn_listener is None
+    state.stop_recording()
+
+
+def test_a_session_that_asks_without_a_backend_still_starts_and_says_why(state):
+    """R24/R25: Start is never blocked, and ordinary transcription is untouched."""
+    state.translation_backend_factory = lambda settings: None       # nothing wired
+    assert state.start_recording(enable_rag=False,
+                                 translation_settings={"enabled": True}) is True
+    assert state.is_running is True
+    assert state.translation is None and state.translation_service is None
+    assert "no local translation model" in state.translation_notice
+    assert state.transcriber_other.turn_listener is None
+    state.stop_recording()
+    assert state.translation_notice == ""
+
+
+def test_a_backend_that_fails_to_build_cannot_fail_start(state):
+    def factory(settings):
+        raise OSError("weights file is missing")
+    state.translation_backend_factory = factory
+    assert state.start_recording(enable_rag=False,
+                                 translation_settings={"enabled": True}) is True
+    assert state.translation_service is None and state.translation_notice
+    state.stop_recording()
+
+
+def test_an_armed_session_translates_a_turn_end_to_end_and_never_writes_it(state):
+    backend = FakeBackend("請打開預算。")
+    state.translation_backend_factory = lambda settings: backend
+    state.start_recording(enable_rag=False, translation_settings={
+        "enabled": True, "target_language": "zh-TW", "translate_speaker": False,
+        "glossary": [{"source": "budget", "target": "預算"}]})
+    assert state.translation.target_language == "zh-TW"
+    assert state.translation_service is not None
+    listener = state.transcriber_other.turn_listener
+    assert listener is not None and state.transcriber_me.turn_listener is not None
+
+    text = "Please open the budget."
+    turn = state.buffer.add_entry("Participant", text)
+    listener("Participant", turn, text, "en", 2.4)
+    me_turn = state.buffer.add_entry("Speaker (You)", "Sure, one moment please.")
+    state.transcriber_me.turn_listener("Speaker (You)", me_turn, "Sure, one moment please.",
+                                       "en", 2.0)           # Speaker is not armed
+
+    def done():
+        return next(e for e in state.buffer.get_full_dialogue()
+                    if e["turn_id"] == turn)["translation_status"] == "done"
+    assert wait_for(done)
+    by_id = {e["turn_id"]: e for e in state.buffer.get_full_dialogue()}
+    assert by_id[turn]["translation"] == "請打開預算。"
+    assert by_id[me_turn]["translation_status"] == tr.STATUS_EXCLUDED
+    assert by_id[me_turn]["translation"] == ""
+
+    state.stop_recording()
+    with open(state.buffer.session_file, encoding="utf-8") as fh:
+        record = fh.read()
+    assert text in record and "請打開預算" not in record     # source verbatim, translation absent
+    assert "Machine translation" not in record
+
+
+def test_stop_joins_the_worker_releases_the_backend_and_returns_to_off(state):
+    backend = FakeBackend()
+    state.translation_backend_factory = lambda settings: backend
+    before = len(_threads())
+    state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    assert wait_for(lambda: len(_threads()) >= before + 1)
+    state.stop_recording()
+    assert wait_for(lambda: len(_threads()) == before)         # supervisor and pump both gone
+    assert backend.closed == 1
+    assert state.translation is None and state.translation_service is None
+    assert state.transcriber_me.turn_listener is None
+    assert state.transcriber_other.turn_listener is None
+
+
+def test_the_next_meeting_starts_off_again(state):
+    state.translation_backend_factory = lambda settings: FakeBackend()
+    state.start_recording(enable_rag=False, translation_settings={"enabled": True,
+                                                                  "translate_speaker": True})
+    assert state.transcriber_me.turn_listener is not None
+    state.stop_recording()
+    state.start_recording(enable_rag=False)                    # no translation_settings this time
+    assert state.translation is None and state.translation_service is None
+    assert state.transcriber_me.turn_listener is None
+    state.stop_recording()
+
+
+def test_the_session_id_is_the_buffers_so_late_results_cannot_cross_meetings(state):
+    state.translation_backend_factory = lambda settings: FakeBackend()
+    state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    assert state.translation_service.session_id == state.buffer.session_id == state.session_id
+    state.stop_recording()
+
+
+# ---------------------------------------------------------------- the pre-flight panel and the running view
+
+streamlit = pytest.importorskip("streamlit")
+AppTest = pytest.importorskip("streamlit.testing.v1").AppTest
+APP = os.path.join(SRC, "app.py")
+HEAVY = ("global_state", "transcriber", "local_advisor", "mlx_whisper")
+
+
+@pytest.fixture
+def app_env(tmp_path, monkeypatch):
+    env_path = str(tmp_path / ".env")
+    real_read, real_write = bootstrap.read_settings, bootstrap.write_settings
+    monkeypatch.setattr(bootstrap, "read_settings", lambda path=None: real_read(env_path))
+    monkeypatch.setattr(bootstrap, "write_settings",
+                        lambda values, path=None: real_write(values, env_path))
+    monkeypatch.setattr(bootstrap, "download_models",
+                        lambda settings, on_complete=None, boot_id=None: None)
+    monkeypatch.setattr(bootstrap, "_applied_fingerprint", None)
+    monkeypatch.setattr(bootstrap, "_readiness", {"state": bootstrap.NO_CONFIG, "detail": ""})
+    monkeypatch.setattr(bootstrap, "_boot_id", 0)
+    monkeypatch.setattr(os, "environ", dict(os.environ))
+    for name in HEAVY:
+        if name in sys.modules:
+            monkeypatch.setitem(sys.modules, name, sys.modules[name])
+            del sys.modules[name]
+    values = {key: "" for key in bootstrap.PERSISTED_KEYS}
+    values["STORAGE_ROOT"] = str(tmp_path / "vault")
+    bootstrap.write_settings(values)
+    monkeypatch.setattr(bootstrap, "is_local_host", lambda host: True)
+    monkeypatch.setattr(streamlit, "rerun", lambda *a, **k: None)
+    return {"env": env_path, "tmp": tmp_path}
+
+
+def _preflight():
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["role"] = "staff"
+    at.run()
+    return at
+
+
+def test_with_no_local_model_the_panel_says_so_and_offers_no_switch(app_env):
+    at = _preflight()
+    assert not at.exception
+    assert [t for t in at.checkbox if "Translate this meeting" in t.label] == []
+    assert any(h.value == "Translation" for h in at.subheader)
+    assert any("No local CPU translation model" in c.value for c in at.caption)
+    start = [b for b in at.button if "Start capture" in b.label][0]
+    assert start.disabled is False                         # translation can never block Start
+
+
+def test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it(app_env,
+                                                                                 monkeypatch):
+    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
+    at = _preflight()
+    switch = [c for c in at.checkbox if c.label == "Translate this meeting"][0]
+    assert switch.value is False
+    assert [c for c in at.checkbox if "Also translate Speaker" in c.label] == []
+    assert [s for s in at.selectbox if s.label == "Target language"] == []
+
+    switch.set_value(True).run()
+    target = [s for s in at.selectbox if s.label == "Target language"][0]
+    assert target.options == ["Traditional Chinese", "English"] and target.value == "Traditional Chinese"
+    speaker = [c for c in at.checkbox if "Also translate Speaker" in c.label][0]
+    assert speaker.value is False
+    assert [t for t in at.text_area if "Glossary" in t.label]
+    warning = " ".join(w.value for w in at.warning)
+    assert "unverified" in warning and "unencrypted" in warning
+    # The disclosure says where the translation IS saved and what never contains it.
+    assert "Meeting_<session id>.bilingual.md" in warning and "never contain it" in warning
+    assert "never saved" not in warning
+    assert not at.exception
+
+
+def test_a_bad_glossary_line_is_reported_and_start_is_still_available(app_env, monkeypatch):
+    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
+    at = _preflight()
+    [c for c in at.checkbox if c.label == "Translate this meeting"][0].set_value(True).run()
+    [t for t in at.text_area if "Glossary" in t.label][0].set_value("good = 好\nbroken").run()
+    assert any("line 2" in w.value and "left out" in w.value for w in at.warning)
+    assert [b for b in at.button if "Start capture" in b.label][0].disabled is False
+
+
+def test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv(
+        app_env, monkeypatch):
+    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
+    at = _preflight()
+    [c for c in at.checkbox if c.label == "Translate this meeting"][0].set_value(True).run()
+    [c for c in at.checkbox if "Also translate Speaker" in c.label][0].set_value(True).run()
+    assert at.session_state["pf_translate"] is True and at.session_state["pf_translate_speaker"]
+    [b for b in at.button if "Start capture" in b.label][0].click().run()
+    assert not at.exception
+    # Start really ran: the boot sequence began (`download_models` is stubbed, so it stops there).
+    assert wait_for(lambda: bootstrap.get_readiness()["state"] == bootstrap.DOWNLOADING)
+    # Fresh every meeting: the keys are gone, so the next pre-flight reads off.
+    for key in ("pf_translate", "pf_translate_target", "pf_translate_speaker",
+                "pf_translate_glossary"):
+        assert key not in at.session_state
+    with open(app_env["env"], encoding="utf-8") as fh:
+        stored = fh.read().upper()
+    assert "TRANSLAT" not in stored and "TARGET_LANGUAGE" not in stored
+
+
+def test_arming_from_inputs_is_off_unless_the_switch_is_on():
+    assert tr.arming_from_inputs(False, "en", True, "a = b") == (None, [])
+    arming, problems = tr.arming_from_inputs(True, "en", True, "a = b\nbad")
+    assert arming == {"enabled": True, "target_language": "en", "translate_speaker": True,
+                      "glossary": [{"source": "a", "target": "b"}]}
+    assert len(problems) == 1
+    # And what it returns is exactly what start_recording accepts.
+    s = tr.TranslationSettings.from_arming(arming)
+    assert s.armed_for("Speaker (You)") and s.target_language == "en"
+
+
+def _render(entry):
+    """`_transcript_html` over one entry, through the real app module's code path."""
+    import ast
+    src = open(APP, encoding="utf-8").read()
+    tree = ast.parse(src)
+    wanted = {"_transcript_html", "_translation_html", "_TRANSLATION_CHIPS"}
+    chunks = []
+    for node in tree.body:
+        name = getattr(node, "name", None)
+        if name is None and isinstance(node, ast.Assign):
+            name = getattr(node.targets[0], "id", None)
+        if name in wanted:
+            chunks.append(ast.get_source_segment(src, node))
+    import html as html_mod
+    ns = {"html": html_mod, "translation": tr}
+    exec("\n\n".join(chunks), ns)
+
+    class State:
+        class buffer:
+            @staticmethod
+            def get_full_dialogue():
+                return [entry]
+    return ns["_transcript_html"](State)
+
+
+BASE = {"role": "Participant", "text": "Please open <b>the</b> budget.", "time": "00:00:01",
+        "turn_id": 1, "translation": "", "translation_error": ""}
+
+
+def test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line():
+    out = _render({**BASE, "translation_status": "done", "translation": "請打開 <i>預算</i>。"})
+    assert out.index("Please open &lt;b&gt;the&lt;/b&gt; budget.") < out.index("turn-translation")
+    assert "Machine translation — unverified" in out
+    assert "請打開 &lt;i&gt;預算&lt;/i&gt;。" in out and "<i>預算" not in out
+    assert "advice-generated" not in out                    # not one of the three advisor kinds (R42)
+
+
+@pytest.mark.parametrize("status,chip", [
+    (tr.STATUS_PENDING, "Translating…"),
+    (tr.STATUS_SKIPPED_UNCERTAIN, "Not translated — language uncertain"),
+    (tr.STATUS_DROPPED, "Not translated — translator behind"),
+    (tr.STATUS_ERROR, "Not translated — translator error"),
+])
+def test_each_status_has_its_own_english_chip_and_no_translation_block(status, chip):
+    out = _render({**BASE, "translation_status": status})
+    assert chip in out and "turn-translation" not in out and "Machine translation" not in out
+
+
+@pytest.mark.parametrize("status", [tr.STATUS_OFF, tr.STATUS_SKIPPED_TARGET])
+def test_off_and_already_target_render_exactly_the_single_verbatim_track(status):
+    out = _render({**BASE, "translation_status": status})
+    plain = _render({k: v for k, v in BASE.items()
+                     if k not in ("translation", "translation_status", "translation_error")})
+    assert out == plain and "turn-chip" not in out and "turn-translation" not in out
+
+
+def test_an_error_chip_may_carry_the_short_reason_escaped():
+    out = _render({**BASE, "translation_status": tr.STATUS_ERROR, "translation_error": "timeout"})
+    assert "Not translated — translator error (timeout)" in out
+
+
+# ---------------------------------------------------------------- the derived bilingual copy, end to end
+
+import re  # noqa: E402
+
+TRANSLATION = "請打開預算。這是機密譯文"
+SOURCE = "Please open the budget."
+
+
+def _history(state):
+    return sorted(os.listdir(state.history_dir)) if os.path.isdir(state.history_dir) else []
+
+
+def _drive_one_session(state, translation_settings, factory, mine="Sure, one moment please."):
+    """Start, push one Participant and one Speaker turn through the real listeners, Stop."""
+    state.translation_backend_factory = factory
+    state.start_recording(enable_rag=False, translation_settings=translation_settings)
+    t_p = state.buffer.add_entry("Participant", SOURCE)
+    t_s = state.buffer.add_entry("Speaker (You)", mine)
+    if state.transcriber_other.turn_listener is not None:
+        state.transcriber_other.turn_listener("Participant", t_p, SOURCE, "en", 2.4)
+        state.transcriber_me.turn_listener("Speaker (You)", t_s, mine, "en", 2.0)
+    if state.translation_service is not None:
+        assert wait_for(lambda: state.buffer.get_full_dialogue()[-2]["translation_status"] == "done")
+    session = state.session_id
+    state.stop_recording()
+    return session
+
+
+def _canonical(state, session):
+    with open(os.path.join(state.history_dir, f"Meeting_{session}.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    text = re.sub(r"\d{4}-\d\d-\d\d[ T][\d:.]+", "<ts>", text)
+    text = re.sub(r"\d\d:\d\d:\d\d", "<t>", text)
+    return text.replace(session, "<session>")
+
+
+def test_translation_off_creates_no_bilingual_file(state):
+    session = _drive_one_session(state, None, lambda s: FakeBackend(TRANSLATION))
+    assert _history(state) == [f"Meeting_{session}.md"]
+
+
+def test_a_request_without_a_backend_creates_no_bilingual_file(state):
+    """'Actual enabled session only': asking is not enabling."""
+    session = _drive_one_session(state, {"enabled": True}, lambda s: None)
+    assert _history(state) == [f"Meeting_{session}.md"]
+    assert state.translation_notice == ""            # cleared at Stop; the file never existed
+
+
+def test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical(
+        state, audio_stack):
+    off = _drive_one_session(state, None, lambda s: FakeBackend(TRANSLATION))
+    canonical_off = _canonical(state, off)
+    time.sleep(1.1)                                   # the next session id is stamped to the second
+    on = _drive_one_session(state, {"enabled": True, "target_language": "zh-TW",
+                                    "translate_speaker": False}, lambda s: FakeBackend(TRANSLATION))
+    assert off != on
+
+    # Canonical record: identical to a session without translation, to the byte (timestamps and
+    # the session id normalised), and it carries no translation, label or companion name.
+    assert _canonical(state, on) == canonical_off
+    canonical_text = open(os.path.join(state.history_dir, f"Meeting_{on}.md"),
+                          encoding="utf-8").read()
+    for leak in (TRANSLATION, "Machine translation", "bilingual"):
+        assert leak not in canonical_text
+
+    # The derived copy: header, then both tracks, verbatim source, labelled translation or status.
+    companion = os.path.join(state.history_dir, f"Meeting_{on}.bilingual.md")
+    assert sorted(_history(state)) == sorted([f"Meeting_{off}.md", f"Meeting_{on}.md",
+                                              f"Meeting_{on}.bilingual.md"])
+    body = open(companion, encoding="utf-8").read()
+    assert "Machine translation — unverified" in body
+    assert f"`Meeting_{on}.md`" in body and "zh-TW (Traditional Chinese)" in body
+    assert "Participant only" in body
+    assert f"Source: {SOURCE}\n> Machine translation — unverified: {TRANSLATION}" in body
+    assert "Source: Sure, one moment please.\n> Not translated — track not selected" in body
+    assert body.count("(turn ") == 2
+
+
+def test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn(state, caplog):
+    import global_state as gs
+    caplog.set_level(logging.DEBUG)
+    _drive_one_session(state, {"enabled": True}, lambda s: FakeBackend(TRANSLATION))
+    for handler in logging.getLogger().handlers:
+        handler.flush()
+    blob = " ".join(r.getMessage() for r in caplog.records)
+    for name in os.listdir(gs.log_dir):                       # the temp log dir conftest set up
+        with open(os.path.join(gs.log_dir, name), encoding="utf-8", errors="replace") as fh:
+            blob += fh.read()
+    assert TRANSLATION not in blob and "機密譯文" not in blob
+    assert "Machine translation" not in blob
+    assert SOURCE not in blob                                 # this path logs ids, statuses, ms only
+
+
+def test_the_post_meeting_prompt_is_still_source_only(state):
+    on = _drive_one_session(state, {"enabled": True}, lambda s: FakeBackend(TRANSLATION))
+    import postmeeting
+    canonical = os.path.join(state.history_dir, f"Meeting_{on}.md")
+    prompt = postmeeting.read_prompt(canonical)
+    assert prompt and TRANSLATION not in prompt and "bilingual" not in prompt.lower()
+    body = open(os.path.join(state.history_dir, f"Meeting_{on}.bilingual.md"),
+                encoding="utf-8").read()
+    assert postmeeting.MARKER not in body                      # the derived copy carries no prompt
+
+
+def test_reset_leaves_the_bilingual_copy_alone(state, tmp_path):
+    """R22, R47: Reset deletes `.env` and nothing else."""
+    on = _drive_one_session(state, {"enabled": True}, lambda s: FakeBackend(TRANSLATION))
+    companion = os.path.join(state.history_dir, f"Meeting_{on}.bilingual.md")
+    before = open(companion, "rb").read()
+    env_file = tmp_path / ".env"
+    env_file.write_text("STORAGE_ROOT=/x\n", encoding="utf-8")
+    assert bootstrap.delete_settings(str(env_file)) is True
+    assert not env_file.exists()
+    assert os.path.exists(companion) and open(companion, "rb").read() == before
+    assert os.path.exists(os.path.join(state.history_dir, f"Meeting_{on}.md"))
+    # And the archive listing still shows one session, not two.
+    import postmeeting
+    assert [s["session_id"] for s in postmeeting.list_sessions(state.history_dir)] == [on]
+
+
+def test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session(state, monkeypatch):
+    real_create = tr.BilingualCompanion.create.__func__
+
+    def refuse(cls, *a, **k):
+        raise OSError("read-only file system: SECRET-PATH")
+    monkeypatch.setattr(tr.BilingualCompanion, "create", classmethod(refuse))
+    state.translation_backend_factory = lambda s: FakeBackend(TRANSLATION)
+    assert state.start_recording(enable_rag=False, translation_settings={"enabled": True}) is True
+    assert state.is_running and state.translation_service is not None   # still translating, on screen
+    assert state.translation_service.companion is None
+    assert "bilingual copy could not be created" in state.translation_notice
+    assert "SECRET-PATH" not in state.translation_notice and "OSError" not in state.translation_notice
+    state.stop_recording()
+    assert not [n for n in _history(state) if n.endswith(".bilingual.md")]
+    assert real_create                                          # silence "unused"
+
+
+def test_a_copy_that_fails_mid_meeting_never_touches_transcription(state, monkeypatch, caplog):
+    import builtins
+    caplog.set_level(logging.DEBUG)
+    real_open = builtins.open
+
+    def broken(file, mode="r", *a, **k):
+        if str(file).endswith(".bilingual.md") and "a" in mode:
+            raise OSError("no space left: the secret source sentence")
+        return real_open(file, mode, *a, **k)
+    state.translation_backend_factory = lambda s: FakeBackend(TRANSLATION)
+    state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    monkeypatch.setattr(builtins, "open", broken)
+    turn = state.buffer.add_entry("Participant", SOURCE)
+    state.transcriber_other.turn_listener("Participant", turn, SOURCE, "en", 2.4)
+    assert wait_for(lambda: state.translation_service.companion_error != "")
+    monkeypatch.setattr(builtins, "open", real_open)
+    # The translation still reaches the screen, and the transcript line is intact.
+    assert wait_for(lambda: state.buffer.get_full_dialogue()[-1]["translation_status"] == "done")
+    assert state.buffer.get_full_dialogue()[-1]["text"] == SOURCE
+    assert "unaffected" in state.translation_service.companion_error
+    blob = state.translation_service.companion_error + " ".join(
+        r.getMessage() for r in caplog.records)
+    assert "secret source sentence" not in blob and "OSError" not in blob
+    state.stop_recording()
+    canonical = open(state.buffer.session_file, encoding="utf-8").read()
+    assert SOURCE in canonical and TRANSLATION not in canonical
+
+
+def test_a_turn_open_at_stop_is_settled_in_the_file(state):
+    class Slow(tr.TranslatorBackend):
+        release = threading.Event()
+
+        def translate(self, text, target, glossary):
+            yield "部分"
+            Slow.release.wait(10)
+            yield "完成"
+    state.translation_backend_factory = lambda s: Slow()
+    state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    turn = state.buffer.add_entry("Participant", SOURCE)
+    state.transcriber_other.turn_listener("Participant", turn, SOURCE, "en", 2.4)
+    assert wait_for(lambda: state.buffer.get_full_dialogue()[-1]["translation"] == "部分")
+    session = state.session_id
+    state.stop_recording()
+    Slow.release.set()
+    time.sleep(0.3)
+    body = open(os.path.join(state.history_dir, f"Meeting_{session}.bilingual.md"),
+                encoding="utf-8").read()
+    assert f"Source: {SOURCE}\n> Not translated — capture ended before it finished" in body
+    assert "部分" not in body and "完成" not in body          # partial and late text never written
+
+
+def test_the_stopped_and_evicted_chips_say_so():
+    out = _render({**BASE, "translation_status": tr.STATUS_STOPPED})
+    assert "Not translated — capture ended" in out and "turn-translation" not in out
+    out = _render({**BASE, "translation_status": tr.STATUS_EVICTED})
+    assert "Not translated — left the live window" in out
+    out = _render({**BASE, "translation_status": tr.STATUS_EXCLUDED})
+    assert "turn-chip" not in out and "turn-translation" not in out      # an unselected track: no chip

@@ -31,6 +31,7 @@ import bootstrap
 # machinery. The module that does -- `local_advisor` -- is imported lazily by
 # `advisors.build_advisor` (V19, V20).
 import advisors
+import translation
 import model_search
 import postmeeting
 
@@ -162,6 +163,7 @@ def end_capture():
     state.stop_recording()
     freed = state.release_engine()
     bootstrap.set_readiness(bootstrap.IDLE, "nothing loaded")
+    _reset_translation_controls()
     return freed
 
 
@@ -272,6 +274,14 @@ st.markdown("""
        reading role labels is not something someone mid-sentence has attention for (R9). */
     .turn-me .turn-role { color: #58a6ff; }
     .turn-them .turn-role { color: #f0883e; }
+    /* The optional translation line (`docs/decisions/0017`). Its own class, deliberately not one of
+       the three advisor kinds (R42), and visibly secondary to the source text above it. */
+    .turn-translation { display: block; margin-top: 0.25em; padding-left: 0.8em;
+                        border-left: 3px solid #6e7681; opacity: 0.92; }
+    .turn-translation-label { display: block; font-size: 0.7em; letter-spacing: 0.04em;
+                              text-transform: uppercase; opacity: 0.7; }
+    .turn-chip { display: block; margin-top: 0.2em; font-size: 0.75em; opacity: 0.65;
+                 font-style: italic; }
     .advisor-box {
         background-color: #0d1117; border-radius: 10px; padding: 20px;
         height: 550px; overflow-y: auto; border: 2px solid #238636; position: relative;
@@ -566,6 +576,9 @@ def render_archive():
     session = sessions[chosen]
 
     st.write(f"📝 `{session['path']}`")
+    bilingual = translation.companion_path(session["path"])
+    if os.path.exists(bilingual):
+        st.write(f"🌐 `{bilingual}` — derived bilingual copy, machine translation, unverified")
     audio = postmeeting.audio_paths(bootstrap.resolve_archive_dir(settings),
                                     session["session_id"])
     if audio:
@@ -1026,9 +1039,39 @@ def _transcript_html(state, max_lines=5):
             f'<div class="turn {css}">'
             f'<span class="turn-role">{html.escape(role)}</span>'
             f'{html.escape(entry.get("text", ""))}'
+            f'{_translation_html(entry)}'
             f'</div>'
         )
     return "".join(blocks)
+
+
+# What the second block says for each status. Chrome is English (R38); the translation itself is
+# content and is escaped exactly as the source is. `off` and `skipped: already target` render
+# nothing at all, so a turn outside the translation track looks the way it always has.
+_TRANSLATION_CHIPS = {
+    translation.STATUS_PENDING: "Translating…",
+    translation.STATUS_SKIPPED_UNCERTAIN: "Not translated — language uncertain",
+    translation.STATUS_DROPPED: "Not translated — translator behind",
+    translation.STATUS_ERROR: "Not translated — translator error",
+    translation.STATUS_STOPPED: "Not translated — capture ended",
+    translation.STATUS_EVICTED: "Not translated — left the live window",
+}
+
+
+def _translation_html(entry):
+    """The optional second block under a turn, or an empty string."""
+    status = entry.get("translation_status", translation.STATUS_OFF)
+    if status in (translation.STATUS_STREAMING, translation.STATUS_DONE):
+        return (f'<span class="turn-translation">'
+                f'<span class="turn-translation-label">Machine translation — unverified</span>'
+                f'{html.escape(entry.get("translation", ""))}</span>')
+    chip = _TRANSLATION_CHIPS.get(status)
+    if chip is None:
+        return ""
+    detail = ""
+    if status == translation.STATUS_ERROR and entry.get("translation_error"):
+        detail = f' ({html.escape(entry["translation_error"])})'
+    return f'<span class="turn-chip">{html.escape(chip)}{detail}</span>'
 
 
 def render_last_session():
@@ -1063,6 +1106,58 @@ def render_last_session():
     ):
         st.caption(f"🎧 {track}: `{path}`")
     st.markdown("---")
+
+
+TRANSLATION_WIDGET_KEYS = ("pf_translate", "pf_translate_target", "pf_translate_speaker",
+                           "pf_translate_glossary")
+
+
+def _reset_translation_controls():
+    """Forget the translation choices, so the next pre-flight reads off (`docs/decisions/0017`)."""
+    for key in TRANSLATION_WIDGET_KEYS:
+        st.session_state.pop(key, None)
+
+
+def _render_translation_controls():
+    """The optional translation panel. Returns the arming dict for Start, or `None` for off.
+
+    **Off by default, and never stored.** None of these widgets reads `.env`, none is in
+    `bootstrap.SETTINGS_FIELDS`, and `_reset_translation_controls` clears them at Start and at Stop.
+    Where no local model is available the whole capability is hidden behind one sentence that says
+    what is missing, rather than a control that cannot work (R40). Nothing here can disable Start
+    or touch ordinary transcription.
+    """
+    st.subheader("Translation")
+    available, notice = translation.local_backend_status(settings)
+    if not available:
+        st.caption(f"Off. {notice}")
+        return None
+    on = st.checkbox("Translate this meeting", value=False, key="pf_translate")
+    st.caption("Optional and off every meeting. Adds a machine-translated second line under "
+               "each turn; the transcript itself is never changed. A separate bilingual copy, "
+               "`history/Meeting_<session id>.bilingual.md`, is written for this meeting only.")
+    if not on:
+        return None
+    labels = {translation.TARGET_LABELS[t]: t for t in translation.TARGETS}
+    target = labels[st.selectbox("Target language", list(labels), index=0,
+                                 key="pf_translate_target")]
+    speaker = st.checkbox("Also translate Speaker (You)", value=False,
+                          key="pf_translate_speaker")
+    glossary_text = st.text_area("Glossary — one `source = target` per line, at most "
+                                 f"{translation.MAX_GLOSSARY_PAIRS}", value="", height=90,
+                                 key="pf_translate_glossary")
+    arming, problems = translation.arming_from_inputs(True, target, speaker, glossary_text)
+    for problem in problems:
+        st.warning(f"Glossary {problem}. That line is left out.")
+    st.warning(
+        "⚠️ Machine translation is **unverified** and is a gist aid, not something to read aloud as "
+        "written. It is saved only in the separate `Meeting_<session id>.bilingual.md` copy, "
+        "labelled as machine translation beside each verbatim source line; the transcript "
+        "`Meeting_<session id>.md`, the logs and the post-meeting prompt never contain it. "
+        "Every browser viewing the transcript, including LAN devices over plain HTTP, will see the "
+        "translation line unencrypted (R43)."
+    )
+    return arming
 
 
 def render_preflight():
@@ -1197,6 +1292,8 @@ def render_preflight():
                         st.caption(f"{result['ms']:.0f} ms · unverified, and never safe to read "
                                    f"aloud without checking it")
 
+    translation_arming = _render_translation_controls()
+
     st.markdown("---")
 
     @st.fragment(run_every=timedelta(seconds=1.0))
@@ -1276,7 +1373,10 @@ def render_preflight():
                         enable_llm=enable_llm,
                         archive_audio=retain,
                         archive_dir=archive_dir,
+                        translation_settings=translation_arming,
                     )
+                    # Fresh every meeting: what was just committed is not carried to the next one.
+                    _reset_translation_controls()
                     st.rerun()
                 if loading:
                     st.caption("⏳ Fetching and warming what this session needs. Every tab waits "
@@ -1316,7 +1416,9 @@ if not running:
         # R35: the speaker routinely connects before the staff officer presses Start.
         st.title("⏳ Waiting for the staff officer to start")
         st.info("Capture has not begun. This page will switch to the transcript by itself.")
-        st.caption("Remote viewing runs over plain HTTP on the LAN and is not encrypted.")
+        st.caption("Remote viewing runs over plain HTTP on the LAN and is not encrypted. If "
+                   "translation is switched on for the meeting, its second line is shown here "
+                   "too, in the clear.")
 
         @st.fragment(run_every=timedelta(seconds=1.5))
         def _remote_wait_for_start():
@@ -1369,6 +1471,21 @@ def _running_live_panes():
         (st.warning if dropped else st.caption)(
             line + (f" · ⚠️ {dropped} blocks dropped" if dropped else "")
         )
+
+    if getattr(state, "translation", None) is not None:
+        names = translation.TARGET_LABELS[state.translation.target_language]
+        st.caption(f"🌐 Machine translation to {names} is on for this meeting — unverified. "
+                   "Saved only to the separate bilingual copy, never to the transcript. Every "
+                   "viewer of this page, LAN devices over plain HTTP included, sees it "
+                   "unencrypted.")
+        service = getattr(state, "translation_service", None)
+        copy = getattr(getattr(service, "companion", None), "path", "")
+        if copy:
+            st.caption(f"📄 Bilingual copy: `{copy}`")
+        if getattr(service, "companion_error", ""):
+            st.warning(service.companion_error)
+    if getattr(state, "translation_notice", ""):
+        st.warning(state.translation_notice)
 
     col_left, col_right = st.columns([1, 2])
     with col_left:

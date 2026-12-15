@@ -322,6 +322,8 @@ Stated without implementation. Each item is something the product must do, or mu
   (**R4**). This is not merely a default: no code path in the application deletes them, because the
   directories holding them are operator-supplied strings (**R19**, **R44**) and a recursive delete
   against a typed path is an unacceptable operation. The UI may *locate* them; it may not remove them.
+  `history/Meeting_<id>.bilingual.md`, written only when translation actually runs
+  (`docs/decisions/0017`), is operator material of the same kind and is not deleted.
 - **R23 — Setup progress must be visible**, including console output, while it happens.
 - **R24 — Nothing is loaded until Start is pressed, and every session waits on one state.**
   **Rewritten 2026-08-14 by the operator.** Opening the application costs nothing: no download, no
@@ -434,10 +436,28 @@ design detail left to whoever implements it.
 
 - **R38 — Operator-facing interface text is English**, like the rest of the codebase. **Content is
   not interface**: transcript lines, retrieved cues and generated advice appear in whatever language
-  the meeting is conducted in, and nothing may translate or normalise them — that would break
-  **R3**. The distinction is between the chrome and what flows through it. Keeping the chrome English
+  the meeting is conducted in, and nothing may replace or alter them; a labelled, optional
+  translation track beside them is permitted (`docs/decisions/0017`). The distinction is between the
+  chrome and what flows through it. Keeping the chrome English
   means `AGENTS.md`'s English-only rule extends to displayed strings with no exception to police,
   and log files stay greppable against the interface they describe.
+
+  **Amended 2026-12-15 by the operator, with `docs/decisions/0017`.** The clause this replaces read,
+  quoted rather than deleted: *"…and nothing may translate or normalise them — that would break
+  **R3**."* It was written to stop two things — a Chinese interface, and a pipeline that rewrites
+  what was said — and it stands against both. What its wording also forbade was a second, labelled
+  line beside the transcript, which discards nothing and so does not break **R3**. The translation is
+  a derived display track: off unless the operator turns it on for that meeting.
+
+  **Amended again later the same day, 2026-12-15, by the operator (`docs/decisions/0017`, rule 2).**
+  The sentence this replaces, quoted rather than deleted: *"shown on screen only, and never written
+  to the transcript, the session record or the logs."* The canonical transcript, the logs and the
+  post-meeting prompt stay source-only. When a translation backend is built and the service starts,
+  `history/Meeting_<id>.bilingual.md` keeps the derived copy: a header that says it is machine
+  translation and unverified, then every turn of both tracks with its verbatim source and either a
+  labelled translation or a status. It is not created when translation is off or no backend was
+  built. No application path deletes it (**R47**). `docs/decisions/0003` keeps its reasoning and
+  gains a pointer to the record that narrows its wording.
 - **R39 — No dead ends.** Every reachable state renders something that says what is happening and
   what the operator can do. This includes failure states, which are the ones that get skipped: an
   undetermined local/remote verdict, a denied macOS audio-capture permission, a capture device that
@@ -456,8 +476,14 @@ design detail left to whoever implements it.
   must not have to work out which one they are looking at.
 - **R43 — The LAN surface is not confidential, and the operator is told so.** Remote pages are served
   over plain HTTP (**V13**), so the transcript and the access code cross the network in the clear.
-  Nothing may be rendered to a remote browser that is not already in the transcript, and the local
-  page states plainly that remote viewing is unencrypted.
+  Nothing may be rendered to a remote browser that is not already in the transcript — with one
+  exception, below — and the local page states plainly that remote viewing is unencrypted.
+
+  **Exception, 2026-12-15, by the operator (`docs/decisions/0017`).** When translation is switched on
+  for a meeting, its second line is shown to LAN browsers as well as the local one, and it is not in
+  the transcript. The disclosure grows to match: the pre-flight warning, the running view and the
+  waiting page each say that the translation also crosses the network in the clear. No separate
+  local-only screen was built for v1.
 - **R44 — Retained audio is stored off the project tree**, for the same reason as the model cache
   (**R19**): two tracks reach roughly 690 MB for a three-hour hearing at the archived rate, and the
   operator may still not want it on the internal drive. Its location is derived from the storage root (**R48**) rather than typed

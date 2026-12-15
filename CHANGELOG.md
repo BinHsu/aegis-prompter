@@ -4,7 +4,44 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- **Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`).** A per-meeting switch,
+  off every meeting and never stored, adds a machine-translated second line under a transcript
+  turn: `Participant` by default, `Speaker (You)` on its own switch, target Traditional Chinese or
+  English (`TARGET_LANGUAGE`, a session key and not a `.env` setting). A deterministic gate reads
+  the `language` code `mlx_whisper` already returns, the segment duration and the script of the
+  text — no probabilities — and shows *Not translated — language uncertain* for short, mixed,
+  script-less or non-`en`/`zh` turns (`yue` included); a turn already in the target language shows
+  the single verbatim line. `src/translation.py` is stdlib only: one bounded queue (depth 4), a
+  supervisor thread that owns the first-token / idle / total deadlines (8 s / 8 s / 30 s), and one
+  pump thread that is the only code to call a backend, so a stalled call costs one stuck thread and
+  nothing else. It never takes `NPU_LOCK`, never touches the audio callback, and logs a turn id, a
+  status and millisecond timings only. Translated text is not written to `Meeting_<id>.md`, the
+  logs or the post-meeting prompt. The morning wording said the translation was display-only and
+  never written under `history/`; later the same day the operator asked that it also be kept, so
+  when translation actually runs the derived copy is `history/Meeting_<id>.bilingual.md` (rule 2
+  of `0017`): a header (`Machine translation — unverified`, the canonical file, the target
+  language, the track scope), then every turn of both tracks with its verbatim source and either
+  a labelled translation or a status. It is not created when translation is off. Reset does not
+  delete it (**R47**). **v1 is local CPU only, with no
+  external endpoint and no key, and no translation model is wired yet**: until one is chosen and its
+  download authorized, the pre-flight panel says so and offers no switch, and Start and ordinary
+  transcription are unaffected.
+- `DialogueBuffer.add_entry` returns the new turn's `turn_id`; each turn carries `turn_id`,
+  `session_id`, `source_lang`, `source_script`, `translation`, `translation_status` and
+  `translation_error`, and `set_translation(session_id, turn_id, …)` refuses a result from another
+  session or one the 15-turn window has already evicted. A new session on a reused buffer can no
+  longer be hit by the previous session's turn 1.
+- `AEGIS_SKIP_TEST_INSTALL=1` makes `run_tests.sh` skip its `pip install` step.
+
 ### Changed
+- **`R38` and `R43` amended, `docs/decisions/0003` narrowed (2026-12-15).** `R38` now says nothing
+  may *replace or alter* transcript content, and permits a labelled, optional translation track
+  beside it; the old clause is quoted in place. Later the same day `R38` was amended again: the
+  sentence that the translation is shown on screen only and never written anywhere is quoted there,
+  and a companion file keeps the copy when translation actually runs. `R47` names that file as
+  operator material. `R43` gains one exception: the translation line may
+  be shown to LAN browsers, and its cleartext disclosure now says so.
 - **The repository is now `aegis-prompter`.** The name is lowercase with hyphens, so it is spelt
   one way on GitHub, on disk and in the external storage directory (`aegis-prompter-items`).
   GitHub redirects the old name and ignores case, so existing links and clones keep working;

@@ -13,15 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**83 Python files.**
-
-## `fixtures/asr/results/20260817-model-swap/`
-
-### `fixtures/asr/results/20260817-model-swap/E7_release_models.py` — 62 lines
-
-How much does release_models() actually free for the new backend, and does the pipeline work?
-
-*No top-level classes or functions.*
+**85 Python files.**
 
 ## `src/`
 
@@ -51,31 +43,34 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1415 lines
+### `src/app.py` — 1532 lines
 
 - `mute_event_loop_closed()` (L14)
-- `read_host_header()` (L43)
-- `prepare_environment()` (L87)
-- `begin_capture()` (L96)
-- `clear_failure()` (L141)
-- `end_capture()` (L158)
-- `engine()` (L168)
-- `get_global_access_code()` (L176)
-- `choose_folder()` (L315)
-- `points_off_machine()` (L334)
-- `render_model_availability()` (L344)
-- `render_configure()` (L388)
-- `render_archive()` (L541)
-- `render_readiness()` (L748)
-- `_input_device_names()` (L790)
-- `_default_input_name()` (L806)
-- `_render_microphone_picker()` (L815)
-- `_advisor_html()` (L930)
-- `_advisor_status_html()` (L966)
-- `_transcript_html()` (L1003)
-- `render_last_session()` (L1034)
-- `render_preflight()` (L1068)
-- `_running_live_panes()` (L1345)
+- `read_host_header()` (L44)
+- `prepare_environment()` (L88)
+- `begin_capture()` (L97)
+- `clear_failure()` (L142)
+- `end_capture()` (L159)
+- `engine()` (L170)
+- `get_global_access_code()` (L178)
+- `choose_folder()` (L325)
+- `points_off_machine()` (L344)
+- `render_model_availability()` (L354)
+- `render_configure()` (L398)
+- `render_archive()` (L551)
+- `render_readiness()` (L761)
+- `_input_device_names()` (L803)
+- `_default_input_name()` (L819)
+- `_render_microphone_picker()` (L828)
+- `_advisor_html()` (L943)
+- `_advisor_status_html()` (L979)
+- `_transcript_html()` (L1016)
+- `_translation_html()` (L1061)
+- `render_last_session()` (L1077)
+- `_reset_translation_controls()` (L1115)
+- `_render_translation_controls()` (L1121)
+- `render_preflight()` (L1163)
+- `_running_live_panes()` (L1447)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -157,14 +152,15 @@ Configuration, path derivation and startup readiness.
 
 - `build_knowledge_index()` (L23)
 
-### `src/dialogue_buffer.py` — 212 lines
+### `src/dialogue_buffer.py` — 280 lines
 
-- `_empty_slot()` (L18)
-- `class DialogueBuffer` (L22)
+- `_empty_slot()` (L24)
+- `class DialogueBuffer` (L28)
   - `start_session()`
   - `finish_session()`
   - `_append()`
   - `add_entry()`
+  - `set_translation()`
   - `set_advice()`
   - `get_advice_slots()`
   - `get_full_dialogue()`
@@ -190,13 +186,15 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 511 lines
+### `src/global_state.py` — 588 lines
 
-- `class GlobalState` (L40)
+- `class GlobalState` (L41)
   - `_init_once()`
   - `warm_up()`
   - `set_microphone()`
   - `start_recording()`
+  - `_start_translation()`
+  - `_attach_translation_listeners()`
   - `_start_system_audio()`
   - `_stop_system_audio()`
   - `stop_recording()`
@@ -205,7 +203,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L510)
+- `get_global_state()` (L587)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -237,7 +235,7 @@ Whether a configured model still exists, and a prompt for finding a replacement.
 - `build_search_prompt()` (L153)
 - `replacement_advice()` (L193)
 
-### `src/postmeeting.py` — 334 lines
+### `src/postmeeting.py` — 336 lines
 
 The post-meeting prompt appended to every session transcript.
 
@@ -246,7 +244,7 @@ The post-meeting prompt appended to every session transcript.
 - `extract()` (L261)
 - `audio_paths()` (L274)
 - `list_sessions()` (L291)
-- `read_prompt()` (L328)
+- `read_prompt()` (L330)
 
 ### `src/relisten.py` — 548 lines
 
@@ -297,11 +295,11 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 571 lines
+### `src/transcriber.py` — 593 lines
 
 - `resolve_backend()` (L21)
-- `release_models()` (L84)
-- `class Transcriber` (L140)
+- `release_models()` (L91)
+- `class Transcriber` (L147)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -312,6 +310,59 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `set_device()`
   - `start()`
   - `stop()`
+
+### `src/translation.py` — 985 lines
+
+Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
+
+- `_is_han()` (L105)
+- `_is_latin()` (L110)
+- `script_class()` (L114)
+- `decide()` (L131)
+- `class TranslationSettings` (L167)
+  - `armed_for()`
+  - `from_arming()`
+- `normalize_glossary()` (L206)
+- `parse_glossary()` (L227)
+- `arming_from_inputs()` (L249)
+- `build_instruction()` (L262)
+- `class TranslatorBackend` (L285)
+  - `translate()`
+  - `close()`
+- `local_backend_status()` (L300)
+- `build_local_backend()` (L313)
+- `companion_path()` (L335)
+- `class BilingualCompanion` (L341)
+  - `create()`
+  - `register()`
+  - `complete()`
+  - `close()`
+  - `_take()`
+  - `_run()`
+  - `_render()`
+- `class _Item` (L531)
+- `class _Run` (L546)
+  - `put()`
+- `class TranslationWorker` (L567)
+  - `submit()`
+  - `pending()`
+  - `_write()`
+  - `_emit()`
+  - `_terminal()`
+  - `_finish()`
+  - `_run()`
+  - `run_pending()`
+  - `handle()`
+  - `_start_pump_job()`
+  - `_pump_loop()`
+  - `_close_backend_once()`
+  - `stop()`
+- `class TranslationService` (L885)
+  - `companion_error()`
+  - `_time_label()`
+  - `_terminal()`
+  - `on_turn()`
+  - `shutdown()`
 
 ### `src/voice_gate.py` — 164 lines
 
@@ -542,7 +593,7 @@ Unit tests for the configuration bootstrap.
 - `test_every_settings_field_appears_in_the_env_template()` (L480)
 - `test_the_template_does_not_claim_a_count_that_can_drift()` (L496)
 
-### `tests/unit/test_buffer.py` — 379 lines
+### `tests/unit/test_buffer.py` — 383 lines
 
 The dialogue buffer, and the advisor slots it now keeps apart (V24).
 
@@ -559,23 +610,23 @@ The dialogue buffer, and the advisor slots it now keeps apart (V24).
 - `class _FakeState` (L158)
   - `get_full_dialogue()`
 - `_transcript()` (L167)
-- `test_each_turn_is_its_own_block_not_a_newline()` (L180)
-- `test_transcript_text_is_escaped()` (L197)
-- `test_an_empty_buffer_says_it_is_waiting_rather_than_rendering_nothing()` (L209)
-- `test_only_the_most_recent_turns_are_rendered()` (L214)
-- `_advisor_renderers()` (L223)
-- `_slot()` (L236)
-- `test_the_three_kinds_are_rendered_as_three_distinct_cards()` (L242)
-- `test_advisor_text_is_escaped()` (L260)
-- `test_an_empty_advisor_pane_says_it_is_waiting()` (L269)
-- `test_a_live_index_that_matched_nothing_reads_differently_from_a_dead_one()` (L276)
-- `test_an_llm_that_declined_reads_differently_from_one_that_failed()` (L289)
-- `test_no_advisor_armed_is_stated_rather_than_left_blank()` (L301)
-- `test_the_header_says_audio_was_retained_and_where()` (L309)
-- `test_the_header_says_so_when_nothing_was_kept()` (L325)
-- `test_the_header_carries_a_precise_start_so_timestamps_convert_to_offsets()` (L334)
-- `test_the_outcome_is_appended_with_durations_and_any_loss()` (L347)
-- `test_a_session_that_never_finishes_still_says_it_was_armed()` (L371)
+- `test_each_turn_is_its_own_block_not_a_newline()` (L184)
+- `test_transcript_text_is_escaped()` (L201)
+- `test_an_empty_buffer_says_it_is_waiting_rather_than_rendering_nothing()` (L213)
+- `test_only_the_most_recent_turns_are_rendered()` (L218)
+- `_advisor_renderers()` (L227)
+- `_slot()` (L240)
+- `test_the_three_kinds_are_rendered_as_three_distinct_cards()` (L246)
+- `test_advisor_text_is_escaped()` (L264)
+- `test_an_empty_advisor_pane_says_it_is_waiting()` (L273)
+- `test_a_live_index_that_matched_nothing_reads_differently_from_a_dead_one()` (L280)
+- `test_an_llm_that_declined_reads_differently_from_one_that_failed()` (L293)
+- `test_no_advisor_armed_is_stated_rather_than_left_blank()` (L305)
+- `test_the_header_says_audio_was_retained_and_where()` (L313)
+- `test_the_header_says_so_when_nothing_was_kept()` (L329)
+- `test_the_header_carries_a_precise_start_so_timestamps_convert_to_offsets()` (L338)
+- `test_the_outcome_is_appended_with_durations_and_any_loss()` (L351)
+- `test_a_session_that_never_finishes_still_says_it_was_armed()` (L375)
 
 ### `tests/unit/test_diarize.py` — 258 lines
 
@@ -950,6 +1001,165 @@ WAV feed path for V52 lab inject (no mic device required).
 - `_feed_with_clock()` (L84)
 - `test_realtime_pacing_absorbs_per_frame_work_instead_of_adding_it()` (L106)
 - `test_falling_far_behind_resyncs_and_says_so_rather_than_sprinting()` (L121)
+
+### `tests/unit/test_translation.py` — 1454 lines
+
+Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/bilingual-subtitles-v1.md`).
+
+- `class Clock` (L33)
+  - `advance()`
+- `wait_for()` (L44)
+- `class Backend` (L53)
+  - `translate()`
+  - `close()`
+- `say()` (L87)
+- `env()` (L94)
+- `settings()` (L100)
+- `_stop_every_worker()` (L109)
+- `worker_for()` (L116)
+- `_worker_for()` (L124)
+- `add_turn()` (L131)
+- `entry()` (L135)
+- `test_script_class()` (L153)
+- `test_the_gate_table()` (L180)
+- `test_the_gate_takes_no_probability()` (L186)
+- `test_the_gate_is_deterministic()` (L191)
+- `test_translation_is_off_by_default_and_the_target_defaults_to_traditional_chinese()` (L198)
+- `test_an_unknown_target_is_refused()` (L205)
+- `test_settings_are_read_only_for_the_session()` (L210)
+- `test_participant_is_default_and_speaker_needs_its_own_switch()` (L216)
+- `test_the_session_key_is_not_a_dotenv_setting()` (L224)
+- `test_there_is_no_external_translation_code_or_key_in_v1()` (L233)
+- `test_no_local_backend_is_wired_and_the_panel_is_told_why()` (L241)
+- `test_glossary_parsing_reports_bad_lines_and_keeps_good_ones()` (L249)
+- `test_glossary_is_capped_at_fifty_pairs()` (L256)
+- `test_the_glossary_goes_into_the_instruction_as_json_and_nowhere_else()` (L268)
+- `test_turn_ids_restart_each_session_and_empty_text_adds_nothing()` (L281)
+- `test_a_new_turn_starts_off_with_the_translation_fields_empty()` (L290)
+- `test_a_new_session_on_a_reused_buffer_cannot_be_hit_by_the_old_sessions_turn_ids()` (L298)
+- `test_the_session_check_is_per_entry_not_just_per_buffer()` (L323)
+- `test_clear_keeps_the_counter_so_a_late_result_cannot_land_on_a_newer_turn()` (L335)
+- `test_set_translation_refuses_an_evicted_turn_and_a_wrong_session()` (L353)
+- `test_set_translation_touches_no_file()` (L363)
+- `_normalise()` (L377)
+- `test_meeting_file_and_formatted_dialogue_are_identical_with_translation_filled()` (L382)
+- `test_streaming_updates_carry_the_whole_text_so_far_and_end_in_done()` (L404)
+- `test_partial_text_is_visible_mid_stream_and_not_trimmed_until_done()` (L419)
+- `test_a_non_streaming_backend_is_exactly_one_update_then_done()` (L443)
+- `test_empty_deltas_are_ignored_and_an_all_empty_translation_is_an_error()` (L455)
+- `test_a_backend_exception_is_an_error_status_with_no_exception_text_anywhere()` (L469)
+- `test_a_non_string_delta_is_an_error()` (L486)
+- `test_a_runaway_translation_is_capped()` (L495)
+- `test_an_error_never_constructs_or_calls_a_second_backend()` (L511)
+- `_stalling()` (L525)
+- `test_first_token_deadline_fires_on_a_next_that_never_returns()` (L534)
+- `test_idle_deadline_fires_after_a_delta_and_clears_the_partial()` (L552)
+- `test_empty_deltas_do_not_reset_the_first_token_deadline()` (L569)
+- `test_total_deadline_fires_even_when_every_gap_is_short()` (L591)
+- `test_a_delayed_eof_is_judged_by_the_idle_deadline()` (L608)
+- `test_a_stuck_backend_costs_one_pump_thread_not_one_per_turn()` (L623)
+- `test_the_pump_recovers_when_the_stuck_call_finally_returns()` (L651)
+- `test_stop_discards_the_queue_and_nothing_writes_afterwards()` (L680)
+- `test_backend_close_is_never_concurrent_with_an_active_call()` (L698)
+- `test_an_idle_worker_closes_its_backend_exactly_once_on_stop()` (L714)
+- `test_a_late_result_from_a_previous_session_is_discarded_and_the_stream_closed()` (L726)
+- `test_a_turn_that_ages_out_mid_stream_stops_the_stream_and_writes_nothing_elsewhere()` (L752)
+- `_filled()` (L774)
+- `test_a_new_participant_turn_evicts_the_oldest_queued_speaker_turn()` (L785)
+- `test_a_new_participant_turn_with_no_speaker_queued_evicts_the_oldest()` (L795)
+- `test_a_new_speaker_turn_never_evicts_a_participant_turn()` (L804)
+- `test_a_new_speaker_turn_evicts_the_oldest_queued_speaker_turn()` (L813)
+- `test_the_queue_depth_is_four_and_the_in_flight_turn_is_not_in_it()` (L822)
+- `test_submit_never_blocks_the_caller_even_with_a_wedged_backend()` (L842)
+- `make_service()` (L860)
+- `test_the_service_records_language_and_script_and_queues_only_pending_turns()` (L869)
+- `test_an_unarmed_role_is_recorded_as_excluded_and_never_queued()` (L894)
+- `test_a_turn_id_of_none_is_ignored()` (L909)
+- `test_logs_carry_ids_statuses_and_timings_and_nothing_else()` (L917)
+- `test_the_module_loads_no_model_package()` (L959)
+- `test_a_plain_string_return_is_one_delta_not_one_per_character()` (L968)
+- `test_a_flood_of_empty_deltas_is_not_forwarded_and_cannot_grow_the_queue()` (L985)
+- `test_the_results_queue_is_bounded_and_a_cancelled_run_does_not_pin_the_pump()` (L1015)
+- `test_a_non_empty_flood_ends_when_the_supervisor_gives_up()` (L1031)
+- `test_started_is_taken_before_the_pump_can_stamp_a_delta()` (L1057)
+- `_close_every_companion()` (L1083)
+- `companion_for()` (L1098)
+- `read()` (L1105)
+- `test_companion_path_sits_beside_the_canonical_file()` (L1110)
+- `test_the_header_names_the_provenance_the_target_and_the_track_scope()` (L1115)
+- `test_create_never_overwrites_an_existing_file()` (L1130)
+- `test_a_finished_turn_is_on_disk_before_anything_else_happens()` (L1138)
+- `test_entries_are_in_arrival_order_and_a_finished_turn_waits_behind_an_open_one()` (L1151)
+- `test_every_status_has_an_english_note_and_a_source_line()` (L1165)
+- `test_source_is_verbatim_and_a_multiline_translation_stays_quoted()` (L1186)
+- `test_complete_is_first_wins_and_unknown_turns_are_ignored()` (L1197)
+- `test_close_settles_open_turns_as_stopped_and_refuses_later_writes()` (L1209)
+- `test_a_write_failure_is_contained_generic_and_does_not_raise()` (L1223)
+- `svc_with_companion()` (L1248)
+- `test_the_companion_lists_every_turn_of_both_tracks_with_a_status_each()` (L1257)
+- `test_a_turn_still_open_at_stop_gets_stopped_in_the_file_and_on_screen()` (L1280)
+- `test_a_turn_that_leaves_the_window_mid_translation_is_recorded_as_evicted()` (L1306)
+- `test_a_failed_translation_is_recorded_without_breaking_the_rest()` (L1332)
+- `stalled_disk()` (L1346)
+- `test_callers_never_wait_on_a_stalled_disk()` (L1362)
+- `test_the_asr_side_call_on_turn_does_not_touch_the_disk_or_wait_for_it()` (L1380)
+- `test_completion_is_durable_before_stop_not_only_at_stop()` (L1403)
+- `test_written_turns_release_their_text()` (L1413)
+- `test_stop_waits_a_bounded_time_for_a_stalled_disk_and_then_abandons_the_rest()` (L1424)
+- `test_the_listing_filter_excludes_only_the_bilingual_copy()` (L1446)
+
+### `tests/unit/test_translation_wiring.py` — 661 lines
+
+Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
+
+- `wait_for()` (L34)
+- `class FakeBackend` (L43)
+  - `translate()`
+  - `close()`
+- `audio_stack()` (L56)
+- `test_the_backend_keeps_the_language_code_whisper_already_returned()` (L73)
+- `class _Buf` (L86)
+  - `add_entry()`
+- `_transcriber()` (L97)
+- `_run_once()` (L108)
+- `test_the_listener_gets_role_turn_text_language_and_duration()` (L120)
+- `test_with_no_listener_the_transcript_path_is_what_it_was()` (L130)
+- `test_a_listener_that_raises_cannot_lose_the_line_and_its_message_is_not_logged()` (L138)
+- `test_a_rejected_turn_never_reaches_the_listener()` (L154)
+- `state()` (L169)
+- `_threads()` (L187)
+- `test_translation_off_means_no_thread_no_backend_and_no_listener()` (L191)
+- `test_a_session_that_asks_without_a_backend_still_starts_and_says_why()` (L203)
+- `test_a_backend_that_fails_to_build_cannot_fail_start()` (L216)
+- `test_an_armed_session_translates_a_turn_end_to_end_and_never_writes_it()` (L226)
+- `test_stop_joins_the_worker_releases_the_backend_and_returns_to_off()` (L260)
+- `test_the_next_meeting_starts_off_again()` (L274)
+- `test_the_session_id_is_the_buffers_so_late_results_cannot_cross_meetings()` (L286)
+- `app_env()` (L302)
+- `_preflight()` (L326)
+- `test_with_no_local_model_the_panel_says_so_and_offers_no_switch()` (L333)
+- `test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it()` (L343)
+- `test_a_bad_glossary_line_is_reported_and_start_is_still_available()` (L366)
+- `test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv()` (L375)
+- `test_arming_from_inputs_is_off_unless_the_switch_is_on()` (L395)
+- `_render()` (L406)
+- `test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line()` (L435)
+- `test_each_status_has_its_own_english_chip_and_no_translation_block()` (L449)
+- `test_off_and_already_target_render_exactly_the_single_verbatim_track()` (L455)
+- `test_an_error_chip_may_carry_the_short_reason_escaped()` (L462)
+- `_history()` (L475)
+- `_drive_one_session()` (L479)
+- `_canonical()` (L495)
+- `test_translation_off_creates_no_bilingual_file()` (L503)
+- `test_a_request_without_a_backend_creates_no_bilingual_file()` (L508)
+- `test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical()` (L515)
+- `test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn()` (L545)
+- `test_the_post_meeting_prompt_is_still_source_only()` (L560)
+- `test_reset_leaves_the_bilingual_copy_alone()` (L571)
+- `test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session()` (L587)
+- `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L604)
+- `test_a_turn_open_at_stop_is_settled_in_the_file()` (L632)
+- `test_the_stopped_and_evicted_chips_say_so()` (L655)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 

@@ -3,6 +3,7 @@
 - **Status:** accepted
 - **Decided:** 2026-08-10
 - **Follows from:** R3, R38
+- **Narrowed by:** [0017](0017-optional-bilingual-subtitles.md)
 
 ## Context
 

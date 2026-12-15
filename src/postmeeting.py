@@ -297,7 +297,9 @@ def list_sessions(history_dir="history"):
     """
     try:
         names = [n for n in os.listdir(history_dir)
-                 if n.startswith("Meeting_") and n.endswith(".md")]
+                 if n.startswith("Meeting_") and n.endswith(".md")
+                 # The derived bilingual copy sits beside a session; it is not one.
+                 and not n.endswith(".bilingual.md")]
     except Exception:
         return []
 

@@ -15,6 +15,12 @@ LOG_LABELS = {
 }
 
 
+# Translation status of a turn that is not part of the translation track (`docs/decisions/0017`).
+# The other statuses live in `translation.py`, which owns the policy; the buffer only needs this one
+# because it creates every turn.
+TRANSLATION_OFF = "off"
+
+
 def _empty_slot():
     return {"text": "", "vendor": "", "score": None, "time": "", "is_thinking": False}
 
@@ -26,7 +32,12 @@ class DialogueBuffer:
         max_history: Max number of recent messages to preserve in memory.
         """
         self.max_history = max_history
-        self.dialogue = []  # Stores dicts: {"role": role, "text": text, "time": timestamp}
+        # Each entry: {"role", "text", "time"} plus the translation-track keys below. `text` is the
+        # verbatim source and the ONLY string the session file, the formatted dialogue and the
+        # post-meeting prompt ever see (R3, `docs/decisions/0017`). The translation keys exist in
+        # memory for the live display and are never written anywhere.
+        self.dialogue = []
+        self._turn_seq = 0  # turn_id counter; restarts at 1 for each session, never reused within one
 
         # One slot per kind of advisor output, never one shared slot (V24). A single
         # `self.advice` string meant a remote LLM reply arriving seconds later reliably
@@ -56,7 +67,14 @@ class DialogueBuffer:
         if not os.path.exists(history_dir):
             os.makedirs(history_dir)
 
-        self.session_id = session_id
+        # Under the lock, because `set_translation` and `add_entry` read these two fields from other
+        # threads. `turn_id` restarts at 1 here, while the previous session's entries may still be
+        # in the window (this method does not clear it, as it never has). Every entry therefore
+        # carries the id of the session that made it, and `set_translation` matches on both -- so
+        # a fresh turn 1 can never be confused with a stale turn 1 that is still on screen.
+        with self.lock:
+            self.session_id = session_id
+            self._turn_seq = 0
         self.session_file = os.path.join(history_dir, f"Meeting_{session_id}.md")
 
         started = datetime.datetime.now()
@@ -121,14 +139,26 @@ class DialogueBuffer:
             pass
 
     def add_entry(self, role, text):
-        """Appends a new transcription entry to memory and persists to the markdown file."""
+        """Appends a new transcription entry to memory and persists to the markdown file.
+
+        Returns the new entry's `turn_id`, or `None` when the text was empty and nothing was
+        added. The id is what the translation track addresses a turn by (`set_translation`).
+        """
         text = text.strip()
         if not text:
-            return
-            
+            return None
+
         with self.lock:
             timestamp = datetime.datetime.now().strftime("%H:%M:%S")
-            self.dialogue.append({"role": role, "text": text, "time": timestamp})
+            self._turn_seq += 1
+            turn_id = self._turn_seq
+            self.dialogue.append({
+                "role": role, "text": text, "time": timestamp,
+                "turn_id": turn_id, "session_id": self.session_id,
+                "source_lang": "", "source_script": "",
+                "translation": "", "translation_status": TRANSLATION_OFF,
+                "translation_error": "",
+            })
             
             # Sliding window logic
             if len(self.dialogue) > self.max_history:
@@ -141,6 +171,41 @@ class DialogueBuffer:
                         f.write(f"**[{timestamp}] {role}**: {text}\n\n")
                 except:
                     pass
+            return turn_id
+
+    def set_translation(self, session_id, turn_id, status=None, text=None, error=None,
+                        source_lang=None, source_script=None):
+        """Update one turn's translation fields. Returns False, changing nothing, when stale.
+
+        **Memory only.** This method opens no file: translated text is display-only and is never
+        written to the session record, `history/` or the logs (`docs/decisions/0017`, rule 2).
+
+        Stale means either of two things, and both return False so the caller can stop work:
+
+        - `session_id` is not the live session. `turn_id` restarts at 1 every session, so the id
+          alone cannot tell a late result from the previous meeting from a turn of this one.
+        - the 15-turn window has already evicted `turn_id`, or the only turn with that id belongs to
+          an earlier session that is still in the window (entries carry their own session id).
+
+        A discarded update is never attached to a different turn.
+        """
+        with self.lock:
+            if session_id != self.session_id:
+                return False
+            for entry in self.dialogue:
+                if entry.get("turn_id") == turn_id and entry.get("session_id") == session_id:
+                    if status is not None:
+                        entry["translation_status"] = status
+                    if text is not None:
+                        entry["translation"] = text
+                    if error is not None:
+                        entry["translation_error"] = error
+                    if source_lang is not None:
+                        entry["source_lang"] = source_lang
+                    if source_script is not None:
+                        entry["source_script"] = source_script
+                    return True
+            return False
 
     def set_advice(self, advice, source=SOURCE_OVERRIDE, vendor="", score=None,
                    is_thinking=False):
@@ -209,4 +274,7 @@ class DialogueBuffer:
         """Purges memory buffers."""
         with self.lock:
             self.dialogue.clear()
+            # `_turn_seq` is deliberately NOT reset: `clear()` keeps the session, so restarting the
+            # ids would let a late translation of a cleared turn 1 land on the next turn 1. Ids
+            # restart only in `start_session`, where the session id changes with them.
             self.advice_slots = {source: _empty_slot() for source in ADVICE_SOURCES}

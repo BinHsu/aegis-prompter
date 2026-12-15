@@ -9,6 +9,33 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## 🌐 Bilingual subtitles, phase 1 — core built, **no translation model wired** — 2026-12-15
+
+Decided the same day by the operator and recorded in `docs/decisions/0017`: a translation may sit
+beside the verbatim transcript as a labelled second line (**R38**, amended; **R43**, one
+exception). The canonical Meeting file, the logs and the post-meeting prompt stay source-only.
+When a backend is built and the service starts, `history/Meeting_<id>.bilingual.md` keeps every
+completed turn of both tracks (rule 2, amended later the same day). The backend-agnostic core,
+including that companion, is implemented, with unit tests against fakes. **Nothing has been
+run against a real model, a real meeting or the live audio stack**, and the panel says so.
+
+- **Built:** the language gate (code + duration + script, no probabilities), the turn fields and
+  `set_translation`, the bounded worker with its deadlines, the pre-flight controls, the paired
+  display, the companion writer and the amended `R43` disclosures. Off every meeting, never in
+  `.env`. Translated text is not written to the canonical Meeting file, the logs or the
+  post-meeting prompt. The companion file is written only when translation actually runs
+  (`src/translation.py`, `GlobalState._start_translation`; `docs/decisions/0017`, rules 1 and 2).
+- **Open — needs the operator:** pick **one** local CPU model to download and benchmark. It has to
+  pass the five gates in `docs/design/bilingual-subtitles-v1.md` (license, **R50** provenance,
+  instruction and glossary support, Traditional Chinese output, fit beside warm ASR and the voice
+  gate on 16 GB). Nothing is downloaded, installed or timed until then, and the benchmark waits for
+  the machine to be free of other MLX work.
+- **Unmeasured placeholders:** the 1.0 s short-turn cut, queue depth 4, the 8 s / 8 s / 30 s
+  deadlines, the 4× + 200 character cap and the 50-pair glossary limit. None is a result.
+- **Not built, by decision:** any external translation endpoint, setting or key.
+
+---
+
 ## ✅ The two-track realtime arm finished — 2026-08-12, 18:53. Result is **V67**.
 
 **The answer: a 650 ms median for two-track conversational operation.** The **1.47x**
