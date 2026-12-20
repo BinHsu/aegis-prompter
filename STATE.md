@@ -16,6 +16,8 @@ Memory use beside resident Whisper came within 38.31 MiB of the
 swap abort threshold. Measurements and their limits are **V115**.
 
 - The trial adapter and opt-in setting have been withdrawn. No backend is wired.
+- Implement the opt-in configuration and AI-BOM disclosure from `docs/decisions/0018`
+  before admitting any opt-in model. The current ASR origin checks still apply.
 - Next, screen the Helsinki EN↔ZH pair with CTranslate2 using public metadata only.
   The Gate 3 amendment is pending approval. Downloads and trials need separate authorization.
 - **Not measured:** translation during active ASR, live audio, a real meeting, or the pre-flight

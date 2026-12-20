@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Documented the swappable local model policy in ADR 0018. The non-PRC default
+  remains in effect, and optional backends require explicit opt-in, public AI-BOM
+  provenance and visible model disclosure.
 - Withdrew the trial-only Granite 3.3 2B CPU adapter and its opt-in setting.
   In the 2026-12-17 trial (**V115**), one turn returned glossary JSON and another
   reversed the meaning. Active ASR was untested. Failed Start still releases

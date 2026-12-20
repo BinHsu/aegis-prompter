@@ -267,7 +267,7 @@ Stated without implementation. Each item is something the product must do, or mu
 
 ## Supply chain
 
-- **R50 — No model weights and no loader package in the shipped product may originate from a PRC
+- **R50 — No model weights or loader package in the default shipping configuration may originate from a PRC
   vendor or maintainer.** This is a procurement constraint, not a quality judgement, and it
   therefore **outranks measurement**: it disqualifies candidates that win every column of the
   bake-off table. Stated by the operator 2026-08-17, when the model chosen on 2026-08-11 turned
@@ -278,6 +278,11 @@ Stated without implementation. Each item is something the product must do, or mu
   **Where it binds:** anything the application downloads or imports by default — speech
   recognition, embeddings, optional speaker separation, and every Python dependency in
   `requirements.txt`. The survey against this rule is in `docs/decisions/0012`.
+
+  **Explicit opt-in, amended by the operator 2026-12-20.** Backends of any origin may be configured
+  explicitly if they meet the public AI-BOM and UI disclosure requirements of
+  `docs/decisions/0018`. They are never selected or downloaded by default. Inference stays
+  strictly offline, with no phone-home or cloud fallback.
 
   **Where it does not, and why that is not a loophole:** the generative advisor is an
   OpenAI-compatible endpoint the operator supplies, and **R31** keeps this project from asserting

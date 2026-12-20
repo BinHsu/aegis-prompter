@@ -6,6 +6,8 @@
 - **Supersedes:** `docs/decisions/0009` (which chose `Qwen/Qwen3-ASR-0.6B`) and the acceptance in
   `docs/decisions/0008` (which accepted that package's supply chain)
 
+- **Narrowed by:** [0018](0018-swappable-model-provenance-and-opt-in.md)
+
 ## Context
 
 `docs/decisions/0009` chose `Qwen/Qwen3-ASR-0.6B` on 2026-08-11, and it chose correctly on the
