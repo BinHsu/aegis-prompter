@@ -290,6 +290,111 @@ def test_the_session_id_is_the_buffers_so_late_results_cannot_cross_meetings(sta
     state.stop_recording()
 
 
+@pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt])
+def test_worker_start_failure_releases_unclaimed_resources(state, monkeypatch, error_type):
+    backend = FakeBackend()
+    state.translation_backend_factory = lambda settings: backend
+    writers = []
+    start = threading.Thread.start
+    error = error_type("worker unavailable")
+
+    def start_thread(thread):
+        if thread.name == "translation-worker":
+            raise error
+        if thread.name == "translation-companion":
+            writers.append(thread)
+        return start(thread)
+
+    monkeypatch.setattr(threading.Thread, "start", start_thread)
+    if error_type is KeyboardInterrupt:
+        with pytest.raises(KeyboardInterrupt) as caught:
+            state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+        assert caught.value is error
+        state.transcriber_me.start.assert_not_called()
+    else:
+        assert state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+        state.transcriber_me.start.assert_called_once()
+        assert state.translation_notice and state.transcriber_me.turn_listener is None
+    assert state.translation is None and state.translation_service is None
+    assert len(writers) == 1 and not writers[0].is_alive()
+    assert backend.closed == 1
+    state.stop_recording()
+    assert backend.closed == 1
+
+
+def _fail_at(state, stage, error):
+    def boom(*args, **kwargs):
+        raise error
+    if stage == "tap":
+        state._start_system_audio = boom
+    elif stage == "speaker":
+        state.transcriber_me.start.side_effect = boom
+    else:
+        state.transcriber_other.start.side_effect = boom
+
+
+@pytest.mark.parametrize("error_type", [RuntimeError, KeyboardInterrupt])
+@pytest.mark.parametrize("stage", ["tap", "speaker", "participant"])
+def test_a_start_that_fails_after_the_backend_was_built_releases_it(state, stage, error_type):
+    """`is_running` is still false there, so Stop returns early and cannot do this."""
+    backend = FakeBackend()
+    state.translation_backend_factory = lambda settings: backend
+    before = len(_threads())
+    error = error_type("startup broke")
+    _fail_at(state, stage, error)
+    with pytest.raises(error_type) as caught:
+        state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    assert caught.value is error
+    assert state.is_running is False and state.stop_recording() is False
+    assert backend.closed == 1
+    assert state.translation is None and state.translation_service is None
+    assert state.translation_notice == ""
+    assert state.transcriber_me.turn_listener is None
+    assert state.transcriber_other.turn_listener is None
+    assert wait_for(lambda: len(_threads()) == before)    # worker and companion writer both gone
+
+
+def test_a_failed_start_settles_the_companion_for_a_turn_already_heard(state):
+    """The Speaker track can produce a turn before the Participant track fails to open."""
+    backend = FakeBackend()
+    state.translation_backend_factory = lambda settings: backend
+    seen = {}
+
+    def speak(**kwargs):
+        seen["service"] = state.translation_service
+        text = "A line heard before the failure."
+        turn = state.buffer.add_entry("Speaker (You)", text)
+        state.transcriber_me.turn_listener("Speaker (You)", turn, text, "en", 2.0)
+    state.transcriber_me.start.side_effect = speak
+    _fail_at(state, "participant", RuntimeError("startup broke"))
+    with pytest.raises(RuntimeError, match="startup broke"):
+        state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    companion = seen["service"].companion
+    assert companion._closing is True and not companion._thread.is_alive()
+    with open(companion.path, encoding="utf-8") as fh:
+        assert "A line heard before the failure." in fh.read()
+
+
+def test_a_cleanup_failure_does_not_replace_the_original_exception(state, monkeypatch, caplog):
+    state.translation_backend_factory = lambda settings: FakeBackend()
+    real = tr.TranslationService.shutdown
+
+    def shutdown(service):
+        real(service)
+        raise ValueError("cleanup broke: private detail")
+    monkeypatch.setattr(tr.TranslationService, "shutdown", shutdown)
+    error = OSError("the device would not open")
+    _fail_at(state, "participant", error)
+    with pytest.raises(OSError) as caught:
+        state.start_recording(enable_rag=False, translation_settings={"enabled": True})
+    assert caught.value is error
+    assert state.translation is None and state.translation_service is None
+    assert state.transcriber_me.turn_listener is None
+    assert state.transcriber_other.turn_listener is None
+    assert "release after a failed Start" in caplog.text
+    assert "private detail" not in caplog.text
+
+
 # ---------------------------------------------------------------- the pre-flight panel and the running view
 
 streamlit = pytest.importorskip("streamlit")

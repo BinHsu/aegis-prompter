@@ -5,12 +5,13 @@ permits the line is [`docs/decisions/0017`](../decisions/0017-optional-bilingual
 (accepted 2026-12-15). This file is the data model, the queue, the backend gates
 and the screen.
 
-**Status: the backend-agnostic core is implemented; no translation model is wired.**
+**The backend-agnostic core is implemented. No translation backend is wired.**
+The trial-only Granite adapter and setting were withdrawn after the 2026-12-17
+CPU trial returned glossary JSON on one turn and reversed meaning on another (`V115`).
 The gate, the turn fields, the worker, the companion file, the pre-flight panel and
 the running view are built (`src/translation.py`, `src/dialogue_buffer.py`,
-`src/global_state.py`, `src/app.py`), with unit tests against fakes. Until the
-operator chooses a candidate and authorizes its download and benchmark, the panel
-says no local model is installed and offers no switch (`R40`); Start and ordinary
+`src/global_state.py`, `src/app.py`), with unit tests against fakes. The panel
+reports no local model and offers no switch (`R40`). Start and ordinary
 transcription are untouched.
 
 ## Decisions locked by the operator, 2026-12-15
@@ -364,6 +365,23 @@ timed, and each of these is a gate, not a preference:
    carry the glossary and fails this gate. The check is behavioural: with a pair
    whose source is in the turn the output uses the target, and with a pair whose
    source is absent the target does not appear.
+
+   **Gate 3 amendment draft — pending approval, unimplemented.** The instruction
+   requirement above remains in force. The proposed alternative would select
+   longest non-overlapping literal source matches first, breaking equal-length
+   ties left to right. Escape literal token collisions and assign each occurrence
+   a unique protected token bound to its target. Before substitution, compare
+   the complete output token multiset with the issued tokens for exact identity
+   and multiplicity. Fail the entire turn on any missing, duplicated, altered,
+   invented or misbound token. Discard the candidate output on failure.
+   Only after validation, replace each token with its bound target in one pass
+   and restore escaped literals. Preserve the original transcript.
+
+   Test absent terms, repeats, overlapping names, collisions and reordered
+   clauses in both directions. Check binding in context and score meaning
+   separately, since token counts alone cannot detect swapped roles.
+   OpenCC remains excluded under `R3` and decision `0003`.
+
 4. **Target script.** It can be asked for Traditional Chinese and mostly returns
    it. Measured, not assumed (`V90`).
 5. **Size.** It fits beside warm ASR and the voice gate on a 16 GB machine
@@ -617,9 +635,9 @@ whitespace check is `git diff --no-index --check -- /dev/null docs/design/biling
 
 ## Open, for the operator
 
-- Which CPU candidate to download and benchmark. The shortlist is a separate
-  read-only survey against the five gates above; this file names no model and adopts
-  none. The benchmark waits for the machine to be free of other MLX work.
+- Whether to approve the Gate 3 draft and separately authorize a CPU trial
+  after screening the Helsinki EN↔ZH pair with CTranslate2. The Granite trial
+  excluded active ASR, so Gate 5 remains open (`V115`).
 - Everything else that was open on 2026-12-15 (acceptance, the placeholder constants,
   `yue`, LAN visibility, no external endpoint in v1) was decided that day and is
   recorded in *Decisions locked by the operator*.

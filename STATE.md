@@ -9,6 +9,22 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## 🌐 Bilingual subtitles, phase 2 — Granite tried on CPU, **not to be shipped** — 2026-12-17
+
+The pinned Granite model loaded and streamed on CPU, but one turn reversed the meaning.
+Memory use beside resident Whisper came within 38.31 MiB of the
+swap abort threshold. Measurements and their limits are **V115**.
+
+- The trial adapter and opt-in setting have been withdrawn. No backend is wired.
+- Next, screen the Helsinki EN↔ZH pair with CTranslate2 using public metadata only.
+  The Gate 3 amendment is pending approval. Downloads and trials need separate authorization.
+- **Not measured:** translation during active ASR, live audio, a real meeting, or the pre-flight
+  switch and running view driven with this model.
+
+The phase 1 section below is kept as written on 2026-12-15 and describes the state before the trial.
+
+---
+
 ## 🌐 Bilingual subtitles, phase 1 — core built, **no translation model wired** — 2026-12-15
 
 Decided the same day by the operator and recorded in `docs/decisions/0017`: a translation may sit

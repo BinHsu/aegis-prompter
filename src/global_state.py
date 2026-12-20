@@ -285,36 +285,42 @@ class GlobalState:
 
             self._start_translation(translation_settings)
 
-            # The system-audio tap starts here and nowhere else: creating a tap *is* capture
-            # (R25), and this is the explicit operator action. It must also happen before any
-            # stream is opened -- publishing the device re-initialises PortAudio, which destroys
-            # open streams (V61).
-            self._start_system_audio()
+            # Until `is_running` is set, `stop_recording` returns early, so a failure in here has
+            # to release the translation backend itself. The original exception is re-raised.
+            try:
+                # The system-audio tap starts here and nowhere else: creating a tap *is* capture
+                # (R25), and this is the explicit operator action. It must also happen before any
+                # stream is opened -- publishing the device re-initialises PortAudio, which destroys
+                # open streams (V61).
+                self._start_system_audio()
 
-            # Lab feed: AEGIS_V52_FEED=/path/to.wav injects into the Speaker track without
-            # speaker→mic acoustics (V52 / 7.3). Production Start leaves the env unset.
-            v52_feed = (os.environ.get("AEGIS_V52_FEED") or "").strip()
-            # Each track gets its own file and they are never mixed (R2). The lab WAV feed
-            # bypasses the audio callback entirely, so a V52 run archives nothing -- correct,
-            # since the source file already exists on disk.
-            # After `_start_system_audio`, which may have dropped the Participant transcriber, and
-            # before either starts, so the first turn of the session already has its listener.
-            self._attach_translation_listeners()
-            self.transcriber_me.start(
-                open_input_stream=not bool(v52_feed),
-                archive_path=self.archive_paths.get(audio_archive.TRACK_MIC),
-            )
-            if self.transcriber_other is not None:
-                self.transcriber_other.start(
-                    archive_path=self.archive_paths.get(audio_archive.TRACK_SYSTEM))
-                if self.transcriber_other.device_idx is None:
-                    logger.warning("⚠️ [Audio] Participant device %r did not resolve; that track "
-                                   "is silent for this session.", self.transcriber_other.device_name)
-                    self.other_name = "Not detected"
-                else:
-                    self.other_name = self.transcriber_other.device_name
+                # Lab feed: AEGIS_V52_FEED=/path/to.wav injects into the Speaker track without
+                # speaker→mic acoustics (V52 / 7.3). Production Start leaves the env unset.
+                v52_feed = (os.environ.get("AEGIS_V52_FEED") or "").strip()
+                # Each track gets its own file and they are never mixed (R2). The lab WAV feed
+                # bypasses the audio callback entirely, so a V52 run archives nothing -- correct,
+                # since the source file already exists on disk.
+                # After `_start_system_audio`, which may have dropped the Participant transcriber, and
+                # before either starts, so the first turn of the session already has its listener.
+                self._attach_translation_listeners()
+                self.transcriber_me.start(
+                    open_input_stream=not bool(v52_feed),
+                    archive_path=self.archive_paths.get(audio_archive.TRACK_MIC),
+                )
+                if self.transcriber_other is not None:
+                    self.transcriber_other.start(
+                        archive_path=self.archive_paths.get(audio_archive.TRACK_SYSTEM))
+                    if self.transcriber_other.device_idx is None:
+                        logger.warning("⚠️ [Audio] Participant device %r did not resolve; that track "
+                                       "is silent for this session.", self.transcriber_other.device_name)
+                        self.other_name = "Not detected"
+                    else:
+                        self.other_name = self.transcriber_other.device_name
 
-            self.is_running = True
+                self.is_running = True
+            except BaseException:
+                self._release_translation_after_failed_start()
+                raise
 
             # Ignite local vector matching loop
             if not self.worker_thread or not self.worker_thread.is_alive():
@@ -366,17 +372,53 @@ class GlobalState:
         # is already taken); that costs the copy, never the session, and the operator is told.
         companion = None
         try:
-            companion = translation.BilingualCompanion.create(
-                translation.companion_path(self.buffer.session_file), self.session_id, settings,
-                os.path.basename(self.buffer.session_file))
-        except Exception:
-            logger.error("❌ [Translation] the bilingual copy could not be created")
-            self.translation_notice = ("The bilingual copy could not be created, so this "
-                                       "meeting's translation is shown on screen only. "
-                                       "Transcription is unaffected.")
+            try:
+                companion = translation.BilingualCompanion.create(
+                    translation.companion_path(self.buffer.session_file), self.session_id, settings,
+                    os.path.basename(self.buffer.session_file))
+            except Exception:
+                logger.error("❌ [Translation] the bilingual copy could not be created")
+                self.translation_notice = ("The bilingual copy could not be created, so this "
+                                           "meeting's translation is shown on screen only. "
+                                           "Transcription is unaffected.")
+            service = translation.TranslationService(
+                self.buffer, backend, settings, self.session_id, companion=companion)
+        except BaseException as error:
+            # Ownership transfers only once the worker starts successfully.
+            for resource in (companion, backend):
+                if resource is not None:
+                    try:
+                        resource.close()
+                    except Exception:
+                        logger.error("Translation resource cleanup failed during startup")
+            if not isinstance(error, Exception):
+                self.translation_notice = ""
+                raise
+            logger.error("Translation service failed to start")
+            self.translation_notice = ("Translation could not start. Transcription continues "
+                                       "without it.")
+            return
         self.translation = settings
-        self.translation_service = translation.TranslationService(
-            self.buffer, backend, settings, self.session_id, companion=companion)
+        self.translation_service = service
+
+    def _release_translation_after_failed_start(self):
+        """Undo `_start_translation` and its listeners. Caller holds `_state_lock` and re-raises.
+
+        `shutdown` stops the worker, closes the backend and settles the companion. A failure in it
+        is logged without its message and swallowed, so it cannot replace the reason Start failed.
+        """
+        service = self.translation_service
+        for transcriber in (self.transcriber_me, self.transcriber_other):
+            if transcriber is not None:
+                transcriber.turn_listener = None
+        self.translation = None
+        self.translation_service = None
+        self.translation_notice = ""
+        if service is not None:
+            try:
+                service.shutdown()
+            except Exception:
+                logger.error("❌ [Translation] release after a failed Start did not complete")
 
     def _attach_translation_listeners(self):
         service = self.translation_service

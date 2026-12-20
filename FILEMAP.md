@@ -186,7 +186,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 588 lines
+### `src/global_state.py` — 630 lines
 
 - `class GlobalState` (L41)
   - `_init_once()`
@@ -194,6 +194,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `set_microphone()`
   - `start_recording()`
   - `_start_translation()`
+  - `_release_translation_after_failed_start()`
   - `_attach_translation_listeners()`
   - `_start_system_audio()`
   - `_stop_system_audio()`
@@ -203,7 +204,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L587)
+- `get_global_state()` (L629)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -311,7 +312,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `start()`
   - `stop()`
 
-### `src/translation.py` — 985 lines
+### `src/translation.py` — 978 lines
 
 Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
 
@@ -330,9 +331,9 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `translate()`
   - `close()`
 - `local_backend_status()` (L300)
-- `build_local_backend()` (L313)
-- `companion_path()` (L335)
-- `class BilingualCompanion` (L341)
+- `build_local_backend()` (L306)
+- `companion_path()` (L328)
+- `class BilingualCompanion` (L334)
   - `create()`
   - `register()`
   - `complete()`
@@ -340,10 +341,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_take()`
   - `_run()`
   - `_render()`
-- `class _Item` (L531)
-- `class _Run` (L546)
+- `class _Item` (L524)
+- `class _Run` (L539)
   - `put()`
-- `class TranslationWorker` (L567)
+- `class TranslationWorker` (L560)
   - `submit()`
   - `pending()`
   - `_write()`
@@ -357,7 +358,7 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_pump_loop()`
   - `_close_backend_once()`
   - `stop()`
-- `class TranslationService` (L885)
+- `class TranslationService` (L878)
   - `companion_error()`
   - `_time_label()`
   - `_terminal()`
@@ -1108,7 +1109,7 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_stop_waits_a_bounded_time_for_a_stalled_disk_and_then_abandons_the_rest()` (L1424)
 - `test_the_listing_filter_excludes_only_the_bilingual_copy()` (L1446)
 
-### `tests/unit/test_translation_wiring.py` — 661 lines
+### `tests/unit/test_translation_wiring.py` — 766 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1135,31 +1136,36 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_stop_joins_the_worker_releases_the_backend_and_returns_to_off()` (L260)
 - `test_the_next_meeting_starts_off_again()` (L274)
 - `test_the_session_id_is_the_buffers_so_late_results_cannot_cross_meetings()` (L286)
-- `app_env()` (L302)
-- `_preflight()` (L326)
-- `test_with_no_local_model_the_panel_says_so_and_offers_no_switch()` (L333)
-- `test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it()` (L343)
-- `test_a_bad_glossary_line_is_reported_and_start_is_still_available()` (L366)
-- `test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv()` (L375)
-- `test_arming_from_inputs_is_off_unless_the_switch_is_on()` (L395)
-- `_render()` (L406)
-- `test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line()` (L435)
-- `test_each_status_has_its_own_english_chip_and_no_translation_block()` (L449)
-- `test_off_and_already_target_render_exactly_the_single_verbatim_track()` (L455)
-- `test_an_error_chip_may_carry_the_short_reason_escaped()` (L462)
-- `_history()` (L475)
-- `_drive_one_session()` (L479)
-- `_canonical()` (L495)
-- `test_translation_off_creates_no_bilingual_file()` (L503)
-- `test_a_request_without_a_backend_creates_no_bilingual_file()` (L508)
-- `test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical()` (L515)
-- `test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn()` (L545)
-- `test_the_post_meeting_prompt_is_still_source_only()` (L560)
-- `test_reset_leaves_the_bilingual_copy_alone()` (L571)
-- `test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session()` (L587)
-- `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L604)
-- `test_a_turn_open_at_stop_is_settled_in_the_file()` (L632)
-- `test_the_stopped_and_evicted_chips_say_so()` (L655)
+- `test_worker_start_failure_releases_unclaimed_resources()` (L294)
+- `_fail_at()` (L325)
+- `test_a_start_that_fails_after_the_backend_was_built_releases_it()` (L338)
+- `test_a_failed_start_settles_the_companion_for_a_turn_already_heard()` (L357)
+- `test_a_cleanup_failure_does_not_replace_the_original_exception()` (L378)
+- `app_env()` (L407)
+- `_preflight()` (L431)
+- `test_with_no_local_model_the_panel_says_so_and_offers_no_switch()` (L438)
+- `test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it()` (L448)
+- `test_a_bad_glossary_line_is_reported_and_start_is_still_available()` (L471)
+- `test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv()` (L480)
+- `test_arming_from_inputs_is_off_unless_the_switch_is_on()` (L500)
+- `_render()` (L511)
+- `test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line()` (L540)
+- `test_each_status_has_its_own_english_chip_and_no_translation_block()` (L554)
+- `test_off_and_already_target_render_exactly_the_single_verbatim_track()` (L560)
+- `test_an_error_chip_may_carry_the_short_reason_escaped()` (L567)
+- `_history()` (L580)
+- `_drive_one_session()` (L584)
+- `_canonical()` (L600)
+- `test_translation_off_creates_no_bilingual_file()` (L608)
+- `test_a_request_without_a_backend_creates_no_bilingual_file()` (L613)
+- `test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical()` (L620)
+- `test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn()` (L650)
+- `test_the_post_meeting_prompt_is_still_source_only()` (L665)
+- `test_reset_leaves_the_bilingual_copy_alone()` (L676)
+- `test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session()` (L692)
+- `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L709)
+- `test_a_turn_open_at_stop_is_settled_in_the_file()` (L737)
+- `test_the_stopped_and_evicted_chips_say_so()` (L760)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 

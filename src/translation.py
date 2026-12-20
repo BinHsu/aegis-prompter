@@ -298,15 +298,8 @@ class TranslatorBackend:
 
 
 def local_backend_status(settings=None):
-    """`(available, notice)` for the local CPU backend.
-
-    **Always `(False, ...)` in this change**, because no model has been chosen, read, downloaded or
-    benchmarked: the candidate gates in the design document come first, and the operator has to
-    authorize the download. Reporting that plainly is the point -- a control that is offered but
-    cannot work is worse than one that is absent (R40). Nothing here touches the disk or imports a
-    model package, so the pre-flight panel can call it on every render.
-    """
-    return False, ("No local CPU translation model is installed. Translation stays off; capture "
+    """No backend is wired. Pre-flight performs no disk access or model imports."""
+    return False, ("No local CPU translation model is configured. Translation stays off; capture "
                    "and transcription are unaffected.")
 
 

@@ -3198,6 +3198,51 @@ Verified with Command Line Tools `clang` only — **no Xcode required**.
   shipped encoder is already right 85% of the time. **Neither should be bought before the real meeting
   says the slot is worth improving at all.**
 
+- **V115 — Granite 3.3 2B Instruct (Q4_K_M) translates English turns to Traditional Chinese on CPU
+  at a usable speed and an unusable quality, and it barely fits beside a resident Whisper on 16 GB.**
+  Measured 2026-12-17 through `translation.GraniteBackend`, one run per arm, eight authored English
+  meeting turns alone and the first three again beside Whisper.
+
+  **Build.** `llama-cpp-python` 0.3.38, wheel SHA-256
+  `eb256983511d0b18b1c62d0b7afd6be13c76803df0aae9130fa1569664999289`. That version's top-level
+  `CMakeLists.txt` forces Metal on under macOS, so `-DGGML_METAL=OFF` alone is not enough: the build
+  copy had lines 129-130 changed to force `GGML_METAL` and `GGML_METAL_EMBED_LIBRARY` to `OFF`. Both
+  arms reported `llama_supports_gpu_offload()` false and `n_gpu_layers` 0. Granite used no GPU, on 4
+  CPU threads.
+
+  | | Granite alone, 8 turns | Beside resident Whisper, 3 turns |
+  |---|---|---|
+  | Model load | 2.66 s | 1.85 s |
+  | Time to first token, min / median / max | 0.20 / 0.25 / 2.40 s | 0.21 / 0.23 / 2.21 s |
+  | First turn: time to first token / total | 2.40 / 3.25 s | 2.21 / 4.19 s |
+  | Total per turn, min / median / max | 1.09 / 1.54 / 3.25 s | 1.19 / 1.54 / 4.19 s |
+  | Output tokens/s, min / median / max | 8.0 / 32.2 / 34.8 | 6.2 / 29.3 / 33.2 |
+  | Peak RSS of the process | 3114.6 MiB | 2996.7 MiB |
+  | MLX active / peak | not loaded | 1543.0 / 2037.5 MiB |
+  | Highest sampled swap rise over preflight | 1996.57 MiB | **4057.69 MiB** |
+  | Thermal state, every sample | nominal | nominal |
+
+  Tokens/s is the output text retokenized, divided by total turn time **including** time to first
+  token; it is not a decode rate. RSS does not see MLX allocations (**V55**), so the two memory rows
+  are not additive or comparable as totals. Swap is machine-wide and sampled, both arms against one
+  preflight reading of 10037.62 MiB used; the combined arm ran second and already stood 1836.57 MiB
+  above it before loading anything. **Its peak left 38.31 MiB before the 4 GiB abort threshold.**
+
+  **Quality.** Literal glossary matching scored 15 of 17 eligible terms. On one turn (E5) the model
+  emitted the glossary JSON instead of a translation, and the literal matcher credited both of that
+  turn's terms. **Excluding those two false positives and keeping the denominator: 13 of 17.** The
+  adapter recorded that turn as `done`, so a clean `stop` is not evidence of a translation. On
+  another (E6) the output reversed the meaning: a rollout that was held came out as going ahead. One
+  of these in front of a speaker is worse than no second line.
+
+  The two non-target turns, a 0.4 s English fragment and a Chinese turn, were stopped by the gate as
+  `language uncertain` and `already target`, and the backend was not called.
+
+  **What this does not measure.** The combined arm held a cached Whisper resident after warming its
+  encoder on 30 s of synthetic silence. **No ASR ran while Granite generated**, so there is no
+  contention, latency or memory figure for a live meeting; no audio, voice gate or UI was involved.
+  Samples are small and authored, decoding was greedy, and nothing was repeated for variance.
+
 - **V101 — Gated, the segmentation table can choose again, and it chooses what V66 already chose.**
   Measured 2026-08-20, `tools/measure_segmentation.py` run twice on the same fixture in the same
   session, one variable changed: `--gate`.

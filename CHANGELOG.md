@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Withdrew the trial-only Granite 3.3 2B CPU adapter and its opt-in setting.
+  In the 2026-12-17 trial (**V115**), one turn returned glossary JSON and another
+  reversed the meaning. Active ASR was untested. Failed Start still releases
+  translation resources.
 - **Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`).** A per-meeting switch,
   off every meeting and never stored, adds a machine-translated second line under a transcript
   turn: `Participant` by default, `Speaker (You)` on its own switch, target Traditional Chinese or
