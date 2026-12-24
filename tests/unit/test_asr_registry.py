@@ -1,0 +1,100 @@
+"""Local ASR admission, restart, loader and disclosure contracts."""
+import os
+import sys
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "..", "src"))
+import bootstrap
+import model_search as catalog
+
+
+MODEL = "example/speech-local"
+ROW = catalog.LocalASR("a" * 40, "Example (US)", "MIT", "8-bit", "mlx-audio",
+                       "public", "test only")
+
+
+@pytest.fixture
+def stack(monkeypatch):
+    for name in ("webrtcvad", "sounddevice", "mlx_whisper"):
+        monkeypatch.setitem(sys.modules, name, Mock())
+    monkeypatch.delitem(sys.modules, "transcriber", raising=False)
+    import transcriber
+    monkeypatch.setitem(catalog.LOCAL_ASR, MODEL, ROW)
+    monkeypatch.setattr(bootstrap, "enforce_offline", Mock())
+    monkeypatch.delenv("ASR_OPT_IN", raising=False)
+    yield transcriber
+    sys.modules.pop("transcriber", None)
+
+
+def test_no_implicit_opt_in_or_unknown_artifact(stack, monkeypatch):
+    with pytest.raises(ValueError, match="ASR_OPT_IN"):
+        stack.resolve_backend(MODEL)
+    with pytest.raises(ValueError, match="ASR_OPT_IN"):
+        bootstrap.download_models({"ASR_MODEL": MODEL})
+    monkeypatch.setenv("ASR_OPT_IN", "true")
+    for unknown in ["Qwen/Qwen3-ASR-0.6B", "mlx-community/Qwen3-ASR", MODEL + "-copy"]:
+        with pytest.raises(ValueError, match="AI-BOM"):
+            stack.resolve_backend(unknown)
+    from dataclasses import replace
+    monkeypatch.setitem(catalog.LOCAL_ASR, MODEL, replace(ROW, measurement=""))
+    with pytest.raises(ValueError, match="incomplete"):
+        stack.resolve_backend(MODEL)
+
+
+def test_configuration_selects_local_backend_after_restart(stack, monkeypatch):
+    old = {"ASR_MODEL": MODEL, "ASR_OPT_IN": "false"}
+    new = dict(old, ASR_OPT_IN="true")
+    assert bootstrap.fingerprint(old) != bootstrap.fingerprint(new)
+    monkeypatch.setattr(bootstrap, "_applied_fingerprint", None)
+    monkeypatch.setattr(os, "environ", {})
+    bootstrap.apply_environment(old)
+    assert bootstrap.needs_restart(new)
+    with pytest.raises(ValueError, match="ASR_OPT_IN"):
+        stack.resolve_backend(MODEL)
+    bootstrap.apply_environment(new)
+    assert not bootstrap.needs_restart(new)
+    snapshot = Mock(return_value="/local")
+    loader = Mock()
+    loader.return_value.generate.return_value = SimpleNamespace(text="source", language="en")
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=snapshot))
+    monkeypatch.setitem(sys.modules, "mlx_audio.stt.utils", SimpleNamespace(load_model=loader))
+    kind, call = stack.resolve_backend(new["ASR_MODEL"])
+    assert kind == "mlx-audio"
+    loader.assert_not_called()
+    with stack.NPU_LOCK:
+        assert call([0.0]) == "source"
+        assert call.last_language == "en"
+        assert stack.resolve_backend(MODEL)[1]([0.0]) == "source"
+    snapshot.assert_called_once_with(MODEL, revision=ROW.revision, local_files_only=True)
+    loader.assert_called_once_with("/local")
+    bootstrap.enforce_offline.assert_called()
+    label = catalog.disclosure(MODEL)
+    assert all(value in label for value in [MODEL, ROW.origin, ROW.license, "UNVERIFIED"])
+
+
+def test_default_still_uses_whisper(stack):
+    default = bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    fake = sys.modules["mlx_whisper"].transcribe
+    fake.return_value = {"text": "source", "language": "en"}
+    kind, call = stack.resolve_backend(default)
+    assert kind == "whisper"
+    assert call([0.0]) == "source"
+    assert fake.call_args.kwargs["path_or_hf_repo"] == default
+    assert "UNVERIFIED" in catalog.disclosure(default)
+
+
+def test_local_model_never_enters_download_queue(stack, monkeypatch):
+    snapshot = Mock()
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=snapshot))
+    cached = Mock(return_value=True)
+    monkeypatch.setattr(bootstrap, "weights_present", cached)
+    monkeypatch.setattr(bootstrap, "_record_progress", Mock())
+    complete = Mock()
+    config = {"ASR_MODEL": MODEL, "ASR_OPT_IN": "true"}
+    bootstrap.download_models(config, on_complete=complete).join(timeout=3)
+    complete.assert_called_once()
+    cached.assert_called_once_with(bootstrap.resolved_model(config, "EMBEDDING_MODEL"))
+    snapshot.assert_not_called()

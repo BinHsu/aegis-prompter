@@ -29,9 +29,11 @@ PRC-origin weights and PRC-origin loader packages, and no Hub field expresses th
 proposed here has to be judged on provenance by whoever reads the prompt below, which is why the
 prompt asks for it explicitly rather than leaving it to be inferred.
 """
-# One entry per branch `transcriber.resolve_backend` can dispatch to. `prefix` is the dispatch
-# rule itself, so the two cannot drift: `resolve_backend` imports this table rather than
-# repeating the test.
+from dataclasses import dataclass
+import re
+
+
+# Only shipping families belong in the replacement search prompt.
 #
 # **There is one entry, and the shape is kept anyway.** A second family lived here until
 # 2026-08-17 (`docs/decisions/0012`), and the table is what let it be removed in one place
@@ -62,26 +64,53 @@ FAMILIES = [
 ]
 
 
-# Families this product used to dispatch to and now refuses. Kept as data rather than deleted
-# outright for one reason, found by testing the upgrade path on 2026-08-17: `.env` is written by
-# the app and **survives a version change**, so an operator who configured `Qwen/Qwen3-ASR-0.6B`
-# still has that id in their settings after the model was removed. Without this, the weights are
-# still in their cache, the settings screen reports the model as `cached`, and pressing Start
-# fails inside MLX with `ModelDimensions.__init__() got an unexpected keyword argument
-# 'architectures'` — which says nothing about what actually happened or what to do.
-DISQUALIFIED_PREFIXES = {
-    "qwen": "R50 — PRC-origin weights and loader package. Removed from this product on "
-            "2026-08-17; see docs/decisions/0012.",
-}
+# The public AI-BOM and this exact-id registry must change together. No entry
+# may be added on the strength of Hub metadata or a model name alone.
+@dataclass(frozen=True)
+class LocalASR:
+    revision: str
+    origin: str
+    license: str
+    conversion: str
+    loader: str
+    obligations: str
+    measurement: str
+
+    def complete(self):
+        return (re.fullmatch("[a-f0-9]{40}", self.revision) is not None
+                and all(value.strip() for value in vars(self).values()))
 
 
-def disqualified_reason(model_id):
-    """Why this id is refused, or `None` if it is not. Provenance, never quality."""
-    head = (model_id or "").split("/", 1)[0].lower()
-    for prefix, reason in DISQUALIFIED_PREFIXES.items():
-        if head.startswith(prefix):
-            return reason
-    return None
+LOCAL_ASR: dict[str, LocalASR] = {}
+
+
+def disqualified_reason(model_id, opt_in=None):
+    """Check before acquisition and again at dispatch, including saved legacy ids."""
+    if not model_id:
+        return None
+    entry = LOCAL_ASR.get(model_id)
+    if entry is not None:
+        if (opt_in or "").strip().lower() != "true":
+            return "R50: this local ASR requires explicit ASR_OPT_IN=true (ADR 0018)."
+        if not entry.complete():
+            return "R50: incomplete ASR AI-BOM (ADR 0018)."
+        return None
+    if re.fullmatch(r"mlx-community/(?:distil-)?whisper-[A-Za-z0-9._-]+", model_id):
+        return None
+    return "R50: no approved ASR AI-BOM entry (docs/decisions/0012 and 0018)."
+
+
+def disclosure(model_id):
+    """Never infer artifact identity from a repo id or a cache directory name."""
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        source = (f"{entry.origin} / {entry.license} / {entry.loader} / "
+                  f"{entry.conversion} / declared revision {entry.revision}")
+    elif model_id == FAMILIES[-1]["example"]:
+        source = "OpenAI (USA) / MIT / MLX community conversion / mlx-whisper FP16"
+    else:
+        source = "origin, license and conversion unknown"
+    return f"ASR {model_id} · {source} · UNVERIFIED"
 
 
 def family_for(model_id):
@@ -127,7 +156,7 @@ def availability(model_id, allow_network=True):
     except Exception:
         pass
 
-    if not allow_network:
+    if model_id in LOCAL_ASR or not allow_network:
         return dict(result, detail="not downloaded, and availability was not checked")
 
     try:

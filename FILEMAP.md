@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**85 Python files.**
+**90 Python files.**
 
 ## `src/`
 
@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1532 lines
+### `src/app.py` — 1543 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -57,20 +57,20 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `points_off_machine()` (L344)
 - `render_model_availability()` (L354)
 - `render_configure()` (L398)
-- `render_archive()` (L551)
-- `render_readiness()` (L761)
-- `_input_device_names()` (L803)
-- `_default_input_name()` (L819)
-- `_render_microphone_picker()` (L828)
-- `_advisor_html()` (L943)
-- `_advisor_status_html()` (L979)
-- `_transcript_html()` (L1016)
-- `_translation_html()` (L1061)
-- `render_last_session()` (L1077)
-- `_reset_translation_controls()` (L1115)
-- `_render_translation_controls()` (L1121)
-- `render_preflight()` (L1163)
-- `_running_live_panes()` (L1447)
+- `render_archive()` (L559)
+- `render_readiness()` (L769)
+- `_input_device_names()` (L811)
+- `_default_input_name()` (L827)
+- `_render_microphone_picker()` (L836)
+- `_advisor_html()` (L951)
+- `_advisor_status_html()` (L987)
+- `_transcript_html()` (L1024)
+- `_translation_html()` (L1069)
+- `render_last_session()` (L1085)
+- `_reset_translation_controls()` (L1123)
+- `_render_translation_controls()` (L1129)
+- `render_preflight()` (L1171)
+- `_running_live_panes()` (L1455)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -104,49 +104,49 @@ Input-device enumeration. Nothing here loads a model or opens a stream.
 - `default_input_name()` (L43)
 - `resolve_input_device()` (L55)
 
-### `src/bootstrap.py` — 805 lines
+### `src/bootstrap.py` — 817 lines
 
 Configuration, path derivation and startup readiness.
 
 - `class Field` (L44)
-- `read_settings()` (L166)
-- `_quote()` (L186)
-- `render_env()` (L196)
-- `write_settings()` (L222)
-- `delete_settings()` (L257)
-- `normalize_root()` (L273)
-- `derive_paths()` (L287)
-- `resolve_archive_dir()` (L301)
-- `is_configured()` (L309)
-- `missing_required()` (L314)
-- `format_bytes()` (L321)
-- `_tree_stats()` (L330)
-- `inspect_root()` (L358)
-- `_is_writable()` (L374)
-- `fingerprint()` (L396)
-- `enforce_offline()` (L411)
-- `apply_environment()` (L445)
-- `applied_fingerprint()` (L470)
-- `needs_restart()` (L475)
-- `begin_boot()` (L508)
-- `invalidate_boot()` (L516)
-- `current_boot_id()` (L528)
-- `get_readiness()` (L533)
-- `set_readiness()` (L538)
-- `is_ready()` (L548)
-- `progress_snapshot()` (L552)
-- `_record_progress()` (L558)
-- `resolved_model()` (L570)
-- `required_repos()` (L575)
-- `essential_repos()` (L585)
-- `weights_present()` (L612)
-- `repo_cache_dir()` (L632)
-- `expected_repo_bytes()` (L645)
-- `_watch_repo_bytes()` (L672)
-- `download_models()` (L697)
-- `index_status()` (L758)
-- `_host_only()` (L781)
-- `is_local_host()` (L792)
+- `read_settings()` (L167)
+- `_quote()` (L187)
+- `render_env()` (L197)
+- `write_settings()` (L223)
+- `delete_settings()` (L258)
+- `normalize_root()` (L274)
+- `derive_paths()` (L288)
+- `resolve_archive_dir()` (L302)
+- `is_configured()` (L310)
+- `missing_required()` (L315)
+- `format_bytes()` (L322)
+- `_tree_stats()` (L331)
+- `inspect_root()` (L359)
+- `_is_writable()` (L375)
+- `fingerprint()` (L397)
+- `enforce_offline()` (L412)
+- `apply_environment()` (L446)
+- `applied_fingerprint()` (L471)
+- `needs_restart()` (L476)
+- `begin_boot()` (L509)
+- `invalidate_boot()` (L517)
+- `current_boot_id()` (L529)
+- `get_readiness()` (L534)
+- `set_readiness()` (L539)
+- `is_ready()` (L549)
+- `progress_snapshot()` (L553)
+- `_record_progress()` (L559)
+- `resolved_model()` (L571)
+- `required_repos()` (L576)
+- `essential_repos()` (L586)
+- `weights_present()` (L613)
+- `repo_cache_dir()` (L633)
+- `expected_repo_bytes()` (L646)
+- `_watch_repo_bytes()` (L673)
+- `download_models()` (L698)
+- `index_status()` (L770)
+- `_host_only()` (L793)
+- `is_local_host()` (L804)
 
 ### `src/build_index.py` — 115 lines
 
@@ -226,15 +226,18 @@ The knowledge index, in Qdrant. One API for the local collection and a remote on
   - `close()`
   - `analyze_dialogue()`
 
-### `src/model_search.py` — 203 lines
+### `src/model_search.py` — 232 lines
 
 Whether a configured model still exists, and a prompt for finding a replacement.
 
-- `disqualified_reason()` (L78)
-- `family_for()` (L87)
-- `availability()` (L110)
-- `build_search_prompt()` (L153)
-- `replacement_advice()` (L193)
+- `class LocalASR` (L70)
+  - `complete()`
+- `disqualified_reason()` (L87)
+- `disclosure()` (L103)
+- `family_for()` (L116)
+- `availability()` (L139)
+- `build_search_prompt()` (L182)
+- `replacement_advice()` (L222)
 
 ### `src/postmeeting.py` — 336 lines
 
@@ -296,11 +299,13 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 593 lines
+### `src/transcriber.py` — 596 lines
 
-- `resolve_backend()` (L21)
-- `release_models()` (L91)
-- `class Transcriber` (L147)
+- `class ASRBackend` (L25)
+- `_local_model()` (L32)
+- `resolve_backend()` (L42)
+- `release_models()` (L93)
+- `class Transcriber` (L150)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -531,6 +536,16 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
+### `tests/unit/test_asr_registry.py` — 100 lines
+
+Local ASR admission, restart, loader and disclosure contracts.
+
+- `stack()` (L20)
+- `test_no_implicit_opt_in_or_unknown_artifact()` (L32)
+- `test_configuration_selects_local_backend_after_restart()` (L47)
+- `test_default_still_uses_whisper()` (L78)
+- `test_local_model_never_enters_download_queue()` (L89)
+
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
 Durable capture: what lands on disk, and what happens when it cannot.
@@ -552,6 +567,15 @@ Durable capture: what lands on disk, and what happens when it cannot.
 - `test_stopping_closes_the_wav_before_waiting_on_the_npu()` (L254)
 - `test_an_unarmed_session_writes_nothing_and_creates_nothing()` (L293)
 - `test_a_writer_that_cannot_open_leaves_capture_running()` (L306)
+
+### `tests/unit/test_bench_asr.py` — 47 lines
+
+Benchmark guards that require no model downloads or hardware.
+
+- `tool()` (L10)
+- `test_swap_reports_mib()` (L18)
+- `test_conversion_pinned_offline()` (L26)
+- `test_bad_cached_audio_rejected_before_decode()` (L41)
 
 ### `tests/unit/test_bootstrap.py` — 501 lines
 
@@ -1232,6 +1256,16 @@ CLI ASR bake-off harness for R37 / R8 / R10 / latency (STATE 7.2).
 - `fixture_fingerprint()` (L568)
 - `main()` (L588)
 
+### `tools/bench_asr_backends.py` — 150 lines
+
+One fresh process per offline ASR evaluation. No audio hardware.
+
+- `swap()` (L18)
+- `class Counter` (L24)
+  - `add_entry()`
+- `smoke()` (L31)
+- `run()` (L59)
+
 ### `tools/build_conversation_fixture.py` — 226 lines
 
 Build a two-track conversation fixture with an exact reference timeline.
@@ -1277,6 +1311,14 @@ What does a text-side filter remove, and what does it destroy? Scored on already
 - `is_repetitive()` (L95)
 - `make_filters()` (L116)
 - `main()` (L144)
+
+### `tools/fetch_nonspeech_fixtures.py` — 113 lines
+
+Prepare pinned ASCEND speech and quiet backgrounds. No network during evaluation.
+
+- `prepare()` (L17)
+- `environmental()` (L56)
+- `backgrounds()` (L79)
 
 ### `tools/fetch_real_fixtures.py` — 135 lines
 
@@ -1443,6 +1485,12 @@ Trial: does `NPU_LOCK` still have to exist? Protocol in `fixtures/asr/NPU_LOCK_T
 - `score_against_reference()` (L258)
 - `compare_content()` (L280)
 - `main()` (L303)
+
+### `tools/prepare_asr_candidate.py` — 39 lines
+
+Explicit benchmark-only prefetch and offline conversion, one public candidate per call.
+
+- `prepare()` (L16)
 
 ### `tools/probe_advisor.py` — 231 lines
 

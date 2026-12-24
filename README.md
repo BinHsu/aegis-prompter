@@ -208,13 +208,14 @@ Everything below is filled in on the **Configure** screen, which is served only 
 | Qdrant URL / credential | no | Where the knowledge collection lives. Empty means the embedded local database under `context/qdrant/` — same client, same API, nothing leaves the machine. |
 | Embedding model | no | Used when compiling the knowledge index. Changing it invalidates an existing index — the vectors are not comparable across models. |
 | LLM base URL / credential / model | no | An OpenAI-compatible endpoint for the generative advisor. Empty hides that advisor entirely. |
-| ASR model | no | Speech recognition. Ships as `mlx-community/whisper-large-v3-turbo`. A replacement must be an **MLX-converted** Whisper repository — one holding `config.json` and `weights.safetensors`; the transformers-format repository of the same model will not load, and the Hub's tags do not tell the two apart. Changing it discards warmed state; re-warming is about 2.3 s from a warm cache, and minutes only when the weights still have to be downloaded. |
+| ASR model | no | Defaults to `mlx-community/whisper-large-v3-turbo`. Use an MLX community Whisper conversion or an explicitly admitted local alternative. Restart Streamlit after a change. |
+| Enable reviewed local ASR alternatives | no | `ASR_OPT_IN` defaults to false. See the [ASR bill of materials](docs/asr-ai-bom.md) for approved entries, offline provisioning and the UNVERIFIED label. |
 
 Three values are written by the app rather than typed: `HF_HOME`, derived from the storage root, and two sticky preferences set on the pre-flight panel — `ARCHIVE_AUDIO` (audio retention) and `MIC_DEVICE` (the microphone, stored as a device *name*; empty means follow the system default).
 
 ### Which weights this downloads, and where they come from
 
-Everything runs on your machine, so the only question left is whose weights are on it. Provenance is a **constraint on this project, not a preference** — no model or loader package originating from a PRC vendor or maintainer, whatever it scores. The ASR default was changed on this ground on 2026-08-17 and the cost of that change is written down in `docs/decisions/0012`, including the part that got worse.
+Everything runs on your machine, so the only question left is whose weights are on it. Provenance is a **constraint on this project, not a preference** — the default configuration excludes models and loaders of PRC origin. ADR 0018 requires explicit consent, a published review and visible disclosure for local alternatives. The ASR default was changed on this ground on 2026-08-17 and the cost of that change is written down in `docs/decisions/0012`, including the part that got worse.
 
 | What | Default | Published by | Fetched when |
 |---|---|---|---|

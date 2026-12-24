@@ -541,6 +541,7 @@ implementation time is how the template and the form drift apart.
 | 7 | LLM credential 🔒 | `LLM_API_KEY` | no | — |
 | 8 | LLM model name | `LLM_MODEL` | no | Has a default |
 | 9 | ASR model | `ASR_MODEL` | no | Has a default. Persisted rather than per-meeting — see *Decided and closed* |
+| 10 | Local ASR opt-in | `ASR_OPT_IN` | no | Defaults to false. Only an explicitly admitted AI-BOM entry can be enabled after a process restart (ADR 0018). |
 
 Derived and written by the app, not typed as free-form settings fields: `HF_HOME` =
 `<STORAGE_ROOT>/AegisPrompter/models` (**R48**), and `ARCHIVE_AUDIO` = the sticky retention

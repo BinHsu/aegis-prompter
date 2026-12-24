@@ -6,6 +6,9 @@ import threading
 import datetime
 import logging
 import time
+import os
+from functools import lru_cache
+from typing import Protocol
 
 import audio_archive
 import model_search
@@ -18,45 +21,44 @@ logger = logging.getLogger("Transcriber")
 # when dual microphones capture voice streams simultaneously.
 NPU_LOCK = threading.Lock()
 
-def resolve_backend(model_path, initial_prompt=None):
-    """Pick the inference entry point for a model id. Returns (kind, callable(audio)->text).
 
-    **There is one backend, and that is a supply-chain decision rather than a simplification.**
-    Between 2026-08-11 and 2026-08-17 this dispatched to `mlx_qwen3_asr` as well, because
-    `docs/decisions/0009` had chosen `Qwen/Qwen3-ASR-0.6B` on measurement. `docs/decisions/0012`
-    withdrew that choice on **R50**: the vendor and the community port are both PRC-origin, which
-    is a property no measurement on this repository's fixtures can see. The Qwen branch is gone
-    rather than left dormant, because a dormant branch is a model an operator can still configure
-    their way into by typing an id into the settings form.
+class ASRBackend(Protocol):
+    """One complete VAD chunk per call, under the caller's NPU_LOCK."""
 
-    `NPU_LOCK` is taken at the call site, not here: the lock is the invariant, and a backend that
-    acquired it internally would hide that from anyone reading the pipeline.
+    def __call__(self, audio: np.ndarray) -> str: ...
 
-    **The dispatch rule lives in `model_search.FAMILIES`, not here.** That table also carries the
-    files the backend needs and where its candidates are found, which is what the settings screen
-    hands to an operator whose configured model has stopped downloading. The `kind` return value
-    is kept even though it is now constant: `relisten.py` branches on it, and a caller that stops
-    asking which family it got is a caller that will silently do the wrong thing if a second one
-    ever returns.
 
-    `initial_prompt` is Whisper's decoder biasing — the replacement for Qwen's `context=`, which
-    the re-listening pass used to recover rare proper nouns (**V59**). It is `None` on the live
-    path by construction: the live path has no transcript to harvest vocabulary from yet, and a
-    prompt is text the decoder can copy out verbatim, which is a false-line source (**R37**).
-    """
-    # Refused here rather than at the settings screen, because this is the point where something
-    # is about to be loaded and it is the only point every caller passes through. `.env` survives
-    # a version change, so an operator who configured the removed model still has that id — and
-    # its weights are still in their cache, so nothing upstream looks wrong. Measured 2026-08-17:
-    # without this the failure is `TypeError: ModelDimensions.__init__() got an unexpected keyword
-    # argument 'architectures'`, thrown from inside MLX, naming neither the model nor the reason.
-    refusal = model_search.disqualified_reason(model_path)
-    if refusal:
+@lru_cache(maxsize=1)
+def _local_model(model_id, entry):
+    """Load once across both tracks, inside serialized warm-up."""
+    if entry.loader != "mlx-audio":
+        raise ValueError("Unknown local ASR loader")
+    from huggingface_hub import snapshot_download
+    path = snapshot_download(model_id, revision=entry.revision, local_files_only=True)
+    from mlx_audio.stt.utils import load_model
+    return load_model(path)
+
+
+def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
+    """Bind a backend after configuration. Prompt bias applies only to Whisper."""
+    refusal = model_search.disqualified_reason(model_path, os.getenv("ASR_OPT_IN"))
+    if refusal or not model_path:
         raise ValueError(
-            f"{model_path!r} is not usable by this product: {refusal} "
-            f"Set ASR_MODEL to an MLX-converted Whisper repository — the shipped default is "
-            f"{model_search.FAMILIES[-1]['example']!r}."
+            f"{model_path!r} is not usable by this product: {refusal or 'empty model id'} "
+            f"Set ASR_MODEL to {model_search.FAMILIES[-1]['example']!r}."
         )
+
+    import bootstrap
+    bootstrap.enforce_offline()
+    entry = model_search.LOCAL_ASR.get(model_path)
+    if entry:
+        def _local(audio):
+            result = _local_model(model_path, entry).generate(audio, language=None)
+            _local.last_language = getattr(result, "language", None)
+            return (result.text or "").strip()
+
+        _local.last_language = None
+        return entry.loader, _local
 
     family = model_search.family_for(model_path)
     import mlx_whisper
@@ -129,6 +131,7 @@ def release_models():
 
     before = mx.get_active_memory()
     cleared = []
+    _local_model.cache_clear()
     try:
         from mlx_whisper.transcribe import ModelHolder
         ModelHolder.model = None

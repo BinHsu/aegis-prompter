@@ -456,7 +456,15 @@ def render_configure(values):
         if disabled_reason:
             st.caption(f"🔒 {disabled_reason}")
         if field.key == "ASR_MODEL":
-            render_model_availability(draft[field.key] or field.default)
+            model = draft[field.key].strip() or field.default
+            st.text(model_search.disclosure(model))
+            refusal = model_search.disqualified_reason(model, draft.get("ASR_OPT_IN"))
+            if refusal:
+                st.warning(refusal)
+            elif model in model_search.LOCAL_ASR:
+                st.caption("Local cache only. Install the reviewed snapshot separately.")
+            else:
+                render_model_availability(model)
         # Warn at the moment the operator changes a field that costs something (R41).
         if field.warning and draft[field.key] != values.get(field.key, ""):
             st.warning(f"⚠️ {field.warning}")
@@ -1489,6 +1497,9 @@ def _running_live_panes():
 
     col_left, col_right = st.columns([1, 2])
     with col_left:
+        active_asr = getattr(getattr(state, "transcriber_me", None), "model_path", None)
+        if active_asr:
+            st.text(model_search.disclosure(active_asr))
         st.markdown(
             f'<div class="transcript-box">{_transcript_html(state, max_lines=5)}</div>',
             unsafe_allow_html=True,
