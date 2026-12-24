@@ -128,22 +128,14 @@ def script_class(text):
     return SCRIPT_NONE
 
 
-def decide(code, duration_s, text, target):
+def decide(code, duration_s, text, target, *, supports_mixed=False):
     """The deterministic language gate. Returns `(status, script)`.
 
-    **No probabilities are assumed.** `mlx_whisper` returns one language code per call and no score
-    for it, and it is not patched. This reads only that code, the segment duration and the script of
-    the returned text, so the same inputs always give the same row and the gate is testable without
-    a model. It errs toward skipping: a skip shows a status, while a confident translation of a
-    wrongly detected language shows nothing wrong.
-
-    Order, first match wins -- see `docs/design/bilingual-subtitles-v1.md`, *Language gate*:
-
-    1. short (< `MIN_DURATION_S`), a missing duration, a code that is not `en` or `zh` (including
-       `yue`), a `mixed` or `none` script, or a code that disagrees with the script
-       -> `skipped: language uncertain`
-    2. the code already is the target language -> `skipped: already target`
-    3. otherwise -> `pending`
+    Whisper emits a single language code without a confidence score. For a
+    mixed segment that code can match the target even though some words still
+    need translation. Route the whole turn only to an explicitly capable
+    backend, after checking duration and supported source language (ADR 0017).
+    Single-script turns still require agreement with the language code.
 
     A Simplified `zh` turn is also "already Chinese" for target `zh-TW`: script class cannot tell
     the two apart (V90), and converting script inside a translator would be normalisation (R3).
@@ -153,7 +145,9 @@ def decide(code, duration_s, text, target):
         return STATUS_SKIPPED_UNCERTAIN, script
     if code not in ("en", "zh"):
         return STATUS_SKIPPED_UNCERTAIN, script
-    if script in (SCRIPT_MIXED, SCRIPT_NONE):
+    if script == SCRIPT_MIXED:
+        return (STATUS_PENDING if supports_mixed is True else STATUS_SKIPPED_UNCERTAIN), script
+    if script == SCRIPT_NONE:
         return STATUS_SKIPPED_UNCERTAIN, script
     if (code == "en") != (script == SCRIPT_LATIN):
         return STATUS_SKIPPED_UNCERTAIN, script
@@ -289,6 +283,9 @@ class TranslatorBackend:
     It must bound its own blocking reads: the worker can compare timestamps *between* deltas but
     cannot interrupt a call that never returns. `close()` is called once at Stop.
     """
+
+    # Explicit capability for both translation directions, never inferred from the model id.
+    supports_mixed = False
 
     def translate(self, text, target, glossary):  # pragma: no cover - interface only
         raise NotImplementedError
@@ -896,6 +893,7 @@ class TranslationService:
         self.buffer = buffer
         self.settings = settings
         self.session_id = session_id
+        self.supports_mixed = getattr(backend, "supports_mixed", False) is True
         self.companion = companion
         self._on_event = on_event
         self._lock = threading.Lock()
@@ -944,7 +942,8 @@ class TranslationService:
         if not self.settings.armed_for(role):
             status, script = STATUS_EXCLUDED, script_class(text or "")
         else:
-            status, script = decide(source_lang, duration_s, text, self.settings.target_language)
+            status, script = decide(source_lang, duration_s, text, self.settings.target_language,
+                                    supports_mixed=self.supports_mixed)
         applied = self.buffer.set_translation(self.session_id, turn_id, status=status,
                                               source_lang=source_lang or "",
                                               source_script=script)
