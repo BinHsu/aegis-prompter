@@ -125,7 +125,7 @@ pre-flight panel, committed at Start, held on `GlobalState` for that session, an
 read-only until Stop. It is not a `.env` key: it is absent from
 `bootstrap.SETTINGS_FIELDS` and from `.env.example`, and a test asserts both.
 
-Whisper never emits `zh-TW`. The match table is:
+Whisper never emits `zh-TW`. For single-script turns, the match table is:
 
 | Target | Already that language | Anything else the gate trusts |
 |---|---|---|
@@ -159,15 +159,19 @@ Order, first match wins:
    This role's switch off, while the meeting's translation is on: no translator
    work and no second line on screen. The companion still lists the turn, with
    status `skipped: track not selected`.
-2. Duration under 1.0 s, or class `mixed` or `none`, or `code` is missing, or
-   `code` is not `en` or `zh`, or `code` and class disagree (`en` with a class
-   other than `latin`, `zh` with a class other than `han`). Status `skipped:
-   language uncertain`. The source line stays. Nothing is sent to a backend.
-3. `code` is the "already that language" cell. Status `skipped: already target`.
-   The screen shows the source line alone.
-4. `code` is the trusted other language. Status `pending`, then the worker.
+2. Missing duration, duration under 1.0 s, class `none`, or a missing or
+   unsupported language code (anything outside `en` and `zh`) yields
+   `skipped: language uncertain`.
+3. For `mixed`, a backend explicitly declaring `supports_mixed = True` for both
+   targets receives the whole turn with status `pending`. Otherwise report
+   `skipped: language uncertain`. A single code matching the target cannot
+   establish that every part of a mixed sentence is in that language.
+4. If a single script disagrees with the code, report `skipped: language uncertain`.
+5. For a matching script and code already in the target, report
+   `skipped: already target`. The screen shows the source line alone.
+6. Otherwise send the turn to the worker with status `pending`.
 
-This is deterministic: the same code, duration and text always give the same
+With a fixed backend capability the same code, duration and text always give the same
 row, so the gate is testable with no model. It errs toward skipping, because a
 skip shows a status and a wrong translation of a wrong language does not. The
 1.0 s cut is a placeholder to replace when a benchmark says so. Whisper `zh`
@@ -542,8 +546,9 @@ session of its own.
 
 | Case | Result |
 |---|---|
-| Short turn, mixed or script-less text, a code that disagrees with the script, `yue`, unknown or missing code | `skipped: language uncertain`. Backend not called |
-| `zh` with target Traditional Chinese, or `en` with target English | Screen shows the source line alone. Companion status `skipped: already target` |
+| Short turn, unsupported mixed or script-less text, a code that disagrees with the script, `yue`, unknown or missing code | `skipped: language uncertain`. Backend not called |
+| Mixed text with a capable backend, supported code and at least 1.0 s | Send the entire turn once to the selected target, even when the code matches |
+| Single-script `zh` with target Traditional Chinese, or single-script `en` with target English | Screen shows the source line alone. Companion status `skipped: already target` |
 | English turn, target Traditional Chinese, Participant armed | Translated. Speaker is not, unless its switch is on. An unselected track is `skipped: track not selected` in the companion and has no second line on screen |
 | Backend timeout, HTTP error, empty string, malformed stream, truncated or filtered finish | `error`, partial text cleared. Other backend not called. Source unchanged |
 | Queue over depth | `dropped: translator behind` on the turn the policy names. Inference thread did not block |
@@ -589,7 +594,7 @@ file in place.
 
 Unit, with a fake clock and a fake backend, no weights and no network:
 
-- Gate table for the rows above, from code, duration and text alone: each script
+- Gate table for the rows above, from code, duration, text and backend capability: each script
   class, `en` with Han text, `zh` with Latin text, `yue`, a missing code, 0.99 s
   against 1.0 s. No fake probability is supplied anywhere.
 - `TARGET_LANGUAGE` is absent from `bootstrap.SETTINGS_FIELDS` and `.env.example`,

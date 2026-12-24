@@ -1,0 +1,5 @@
+{"id": "glossary-absent", "text": "We will review the report.", "target": "zh-TW", "duration_s": 3.0, "expected": ["報告"], "forbidden": ["藍鷺"], "glossary": [["Blue Heron", "藍鷺"]], "skip": false}
+{"id": "glossary-repeat", "text": "Call Blue Heron, then call Blue Heron again.", "target": "zh-TW", "duration_s": 3.0, "expected": ["藍鷺", "藍鷺"], "forbidden": ["Blue Heron"], "glossary": [["Blue Heron", "藍鷺"]], "skip": false}
+{"id": "glossary-overlap", "text": "Open the Blue Heron dashboard.", "target": "zh-TW", "duration_s": 3.0, "expected": ["藍鷺"], "forbidden": ["天藍色"], "glossary": [["Blue", "天藍色"], ["Blue Heron", "藍鷺"]], "skip": false}
+{"id": "glossary-literal", "text": "Keep __TERM_0__ next to Blue Heron.", "target": "zh-TW", "duration_s": 3.0, "expected": ["__TERM_0__", "藍鷺"], "forbidden": [], "glossary": [["Blue Heron", "藍鷺"]], "skip": false}
+{"id": "glossary-mixed", "text": "Please notify 藍鷺 before noon.", "target": "en", "duration_s": 3.0, "expected": ["Blue Heron", "noon"], "forbidden": ["藍鷺"], "glossary": [["藍鷺", "Blue Heron"]], "skip": false}

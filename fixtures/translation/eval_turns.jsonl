@@ -1,0 +1,21 @@
+{"id": "en-budget", "text": "We reduced the budget by 12 percent.", "target": "zh-TW", "duration_s": 3.0, "expected": ["預算", "12"], "forbidden": ["增加", "提高"], "glossary": [], "skip": false}
+{"id": "en-clock", "text": "The train leaves at 8 tomorrow morning.", "target": "zh-TW", "duration_s": 3.0, "expected": ["明天", "8", "火車"], "forbidden": ["晚上"], "glossary": [], "skip": false}
+{"id": "en-negation", "text": "Do not delete the backup.", "target": "zh-TW", "duration_s": 3.0, "expected": ["不要", "刪除", "備份"], "forbidden": ["請刪除"], "glossary": [], "skip": false}
+{"id": "en-direction", "text": "Move 30 boxes from the office to the warehouse.", "target": "zh-TW", "duration_s": 3.0, "expected": ["30", "辦公室", "倉庫"], "forbidden": ["從倉庫"], "glossary": [], "skip": false}
+{"id": "zh-train", "text": "最後一班火車在晚上九點出發。", "target": "en", "duration_s": 3.0, "expected": ["last", "train"], "forbidden": ["morning"], "glossary": [], "skip": false}
+{"id": "zh-price", "text": "我們把價格從 80 元調降到 60 元。", "target": "en", "duration_s": 3.0, "expected": ["80", "60"], "forbidden": ["raised", "increased", "from 60"], "glossary": [], "skip": false}
+{"id": "zh-negation", "text": "請勿關閉電源。", "target": "en", "duration_s": 3.0, "expected": ["not", "power"], "forbidden": ["please turn off"], "glossary": [], "skip": false}
+{"id": "zh-date", "text": "會議改到週五下午。", "target": "en", "duration_s": 3.0, "expected": ["friday", "afternoon"], "forbidden": ["morning"], "glossary": [], "skip": false}
+{"id": "mixed-budget-zh", "text": "請把 budget 降到 50 萬元。", "target": "zh-TW", "duration_s": 3.0, "expected": ["預算", "50"], "forbidden": ["提高", "budget"], "glossary": [], "skip": false}
+{"id": "mixed-location-zh", "text": "明天的 meeting 在二樓的 conference room。", "target": "zh-TW", "duration_s": 3.0, "expected": ["明天", "會議室"], "forbidden": ["conference room", "meeting"], "glossary": [], "skip": false}
+{"id": "mixed-negation-zh", "text": "今天先不要 deploy 新版本。", "target": "zh-TW", "duration_s": 3.0, "expected": ["不要", "部署", "版本"], "forbidden": ["deploy", "立即部署"], "glossary": [], "skip": false}
+{"id": "mixed-direction-zh", "text": "Move the deadline 從週三改到 Friday。", "target": "zh-TW", "duration_s": 3.0, "expected": ["週三", "週五"], "forbidden": ["從週五", "friday"], "glossary": [], "skip": false}
+{"id": "mixed-budget-en", "text": "The revised 預算 is 300 dollars.", "target": "en", "duration_s": 3.0, "expected": ["budget", "300"], "forbidden": ["預算"], "glossary": [], "skip": false}
+{"id": "mixed-date-en", "text": "Please send the 報告 before Friday.", "target": "en", "duration_s": 3.0, "expected": ["report", "friday", "before"], "forbidden": ["報告", "after"], "glossary": [], "skip": false}
+{"id": "mixed-negation-en", "text": "We did not 核准 the contract.", "target": "en", "duration_s": 3.0, "expected": ["not", "approv", "contract"], "forbidden": ["核准", "we approved"], "glossary": [], "skip": false}
+{"id": "mixed-switch-en", "text": "把 meeting 從 Monday 延到 Wednesday。", "target": "en", "duration_s": 3.0, "expected": ["monday", "wednesday"], "forbidden": ["from wednesday", "延到"], "glossary": [], "skip": false}
+{"id": "skip-short", "text": "Please wait.", "target": "zh-TW", "duration_s": 0.7, "expected": [], "forbidden": [], "glossary": [], "skip": true}
+{"id": "skip-short-mixed", "text": "等我 please。", "target": "en", "duration_s": 0.99, "expected": [], "forbidden": [], "glossary": [], "skip": true}
+{"id": "skip-digits", "text": "42 ... 23!", "target": "zh-TW", "duration_s": 3.0, "expected": [], "forbidden": [], "glossary": [], "skip": true}
+{"id": "skip-zh", "text": "今天正常上班。", "target": "zh-TW", "duration_s": 3.0, "expected": [], "forbidden": [], "glossary": [], "skip": true}
+{"id": "skip-en", "text": "Please open the window.", "target": "en", "duration_s": 3.0, "expected": [], "forbidden": [], "glossary": [], "skip": true}

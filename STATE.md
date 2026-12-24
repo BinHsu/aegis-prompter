@@ -18,10 +18,10 @@ swap abort threshold. Measurements and their limits are **V115**.
 - The trial adapter and opt-in setting have been withdrawn. No backend is wired.
 - Implement the opt-in configuration and AI-BOM disclosure from `docs/decisions/0018`
   before admitting any opt-in model. The current ASR origin checks still apply.
-- Next, screen the Helsinki EN↔ZH pair with CTranslate2 using public metadata only.
-  The Gate 3 amendment is pending approval. Downloads and trials need separate authorization.
-- **Not measured:** translation during active ASR, live audio, a real meeting, or the pre-flight
-  switch and running view driven with this model.
+- **V116** screened the Helsinki pair and Hy-MT2 beside active Whisper on a 48 GiB
+  host. Review mixed-turn meaning and script consistency before retesting on 16 GB.
+  TranslateGemma remains gated. No backend is admitted.
+- Live audio, a real meeting and translation during a live UI session remain unmeasured.
 
 The phase 1 section below is kept as written on 2026-12-15 and describes the state before the trial.
 

@@ -3203,6 +3203,27 @@ Verified with Command Line Tools `clang` only — **no Xcode required**.
   shipped encoder is already right 85% of the time. **Neither should be bought before the real meeting
   says the slot is worth improving at all.**
 
+- **V116 — Mixed-turn screening on 48 GiB Apple Silicon leaves translation unavailable.**
+  Measured on 2026-12-24 with 26 authored turns including five skips, seven paired
+  ASR segments and a live voice gate. The [AI-BOM](docs/translation-ai-bom.md)
+  gives the prompts, methods, upstream revisions and limitations. No run satisfies
+  the 16 GB admission requirement. Literal checks can miss semantic errors.
+
+  | Model / mode | TTFT p50/95 ms | Total p50/95 ms | MLX / RSS peak MiB | Swap Δ MiB | ASR p50/95 ms | Paired / control p50/95 |
+  |---|---|---|---|---|---|---|
+  | Hy CPU solo | 63 / 156 | 191 / 326 | 0 / 4370 | 0 | 917 / 945 control | — |
+  | Hy CPU paired | 76 / 219 | 231 / 468 | 2347 / 4404 | 0 | 918 / 937 | 1.00 / 1.02 |
+  | Hy MLX solo | 52 / 71 | 102 / 185 | 2817 / 3420 | 0 | 906 / 916 control | — |
+  | Hy MLX paired | 53 / 964 | 118 / 1909 | 3322 / 3420 | 0 | 984 / 1073 | 1.09 / 1.18 |
+  | OPUS solo | 32 / 57 | 32 / 57 | 0 / 2945 | 0 | 914 / 938 control | — |
+  | OPUS paired | 39 / 61 | 39 / 61 | 2347 / 2976 | 0 | 919 / 931 | 1.00 / 1.02 |
+
+  | Both modes | Literal checks | Mixed | Glossary occurrences | Absent term inserted | Traditional among distinguishing characters |
+  |---|---|---|---|---|---|
+  | Hy CPU | 19/21 | 8/9 | 5/5 | 0/1 | 51/51 |
+  | Hy MLX | 19/21 | 8/9 | 5/5 | 0/1 | 49/50 |
+  | OPUS | 8/21 | 4/9 | 0/5 | 0/1 | 0/35 |
+
 - **V115 — Granite 3.3 2B Instruct (Q4_K_M) translates English turns to Traditional Chinese on CPU
   at a usable speed and an unusable quality, and it barely fits beside a resident Whisper on 16 GB.**
   Measured 2026-12-17 through `translation.GraniteBackend`, one run per arm, eight authored English

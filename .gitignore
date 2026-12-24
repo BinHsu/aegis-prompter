@@ -88,3 +88,5 @@ src/native/aegis_tap
 # Third-party question-answering corpus for the retrieval probe (DRCD, CC BY-SA 3.0).
 # Fetched on demand by tools/probe_rag_positives.py; disposable: rm -rf .corpora-qa
 .corpora-qa/
+
+.hf_cache-bench/

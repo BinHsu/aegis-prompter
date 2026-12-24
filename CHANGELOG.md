@@ -5,6 +5,8 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Routed mixed Mandarin and English subtitle turns to backends that explicitly
+  support both directions. Added deterministic translation and glossary fixtures.
 - Documented the swappable local model policy in ADR 0018. The non-PRC default
   remains in effect, and optional backends require explicit opt-in, public AI-BOM
   provenance and visible model disclosure.
