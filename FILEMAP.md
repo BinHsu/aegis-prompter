@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**98 Python files.**
+**100 Python files.**
 
 ## `src/`
 
@@ -979,6 +979,14 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
+### `tests/unit/test_replay_pair.py` — 93 lines
+
+Pair replay tests over synthetic frames and stub engines. No native models or devices.
+
+- `test_public_path_must_stay_inside_fixtures()` (L14)
+- `test_pair_replay_times_both_tracks_and_preserves_language()` (L29)
+- `test_gate_skips_and_failures_are_not_hidden()` (L78)
+
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
 Exercise benchmark contracts without external services, weights or audio hardware.
@@ -1624,6 +1632,30 @@ Re-listen to any audio or video file, not only a session this application retain
 - `convert()` (L163)
 - `parse_args()` (L176)
 - `main()` (L202)
+
+### `tools/replay_pair.py` — 280 lines
+
+Replay a public WAV through one offline speech and subtitle pair on macOS.
+
+- `public_file()` (L26)
+- `class StampedQueue` (L37)
+  - `put()`
+  - `get()`
+  - `drain()`
+- `class Sink` (L73)
+  - `add()`
+  - `set_translation()`
+  - `drain()`
+- `class Track` (L109)
+  - `add_entry()`
+- `class Backend` (L119)
+  - `translate()`
+  - `close()`
+- `feed()` (L133)
+- `make_decoder()` (L162)
+- `replay()` (L175)
+- `summarize()` (L208)
+- `run()` (L235)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 

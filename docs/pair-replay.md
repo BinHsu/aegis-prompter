@@ -1,0 +1,57 @@
+# Repeat the pair test on a 16 GB M4
+
+Prepare the public [ASCEND fixtures and speech weights](asr-ai-bom.md#round-1-speech-commands)
+and the [local translator](translation-screen.md) in the same disposable environment.
+Keep both selected candidates in `.hf_cache-bench`. Bring up a video call and a
+browser on the 16 GB M4. Do not use call audio as input. The test never opens
+an input device and takes no settings from the app.
+
+From the repository root, replace the two example IDs with the pair under test.
+
+```sh
+python tools/replay_pair.py S2 T1
+```
+
+This example is a test selection, not a recommendation. The command runs the
+first 600 seconds of public ASCEND tracks A and B together in real time, once
+for Simplified Chinese and once for English. Each target starts in a fresh
+process. The video call must remain active throughout. Record the machine,
+call condition and JSON rows. For a disconnected lab trial, disable networking
+after acquisition. The command sets Hub, Transformers and pyannote offline or
+telemetry flags and never requests a download. It does not enforce a firewall.
+
+- Use `--target en` or `--target zh-CN` for one target.
+- Use `--wav fixtures/asr/real/mixed/mixed_000.wav` for a single public mono
+  16 kHz WAV. Only regular files under `fixtures/asr` are accepted. Never put
+  a private recording there. Use `--seconds 30` for a shorter smoke test.
+- Use `--accelerated` only to stress the queues. A burst of frames builds a
+  backlog, so those delays and drops cannot be treated as live results.
+
+## Reading a result
+
+- Check `chip`, `ram_bytes`, `duration_s`, `accelerated` and the active call
+  before interpreting a row. `pressure_before` and `pressure_after` are macOS
+  memory pressure snapshots. `swap` is system change in MiB. `cpu` is driver
+  process utilization (100 per core), and `gpu` is device-wide percent.
+- `peak` adds the driver and persistent helper process peak physical footprints
+  reported by `footprint`, in bytes. Separate peaks can occur at different times.
+  This conservative sum excludes OS services and UI overhead. `share16` is the
+  percentage of 16 GiB. `under_7GB` checks a strict 7,000,000,000-byte limit.
+- `load` includes model initialization, voice gate check and ASR warm-up.
+  `delay` is the median and p95 seconds between submission of the last
+  WebRTC speech frame in a segment and the final translated line. It includes
+  endpointing, queueing, neural gate, recognition and translation. A detected
+  endpoint is an estimate of the acoustic endpoint. Each turn also records
+  its audio position and ASR delay where available.
+- `coverage` is completed translations divided by turns marked pending by
+  the app gate. The turn list reports skipped turns, rejected ASR outputs,
+  drops and failures. Frames discarded before ASR are outside this denominator.
+  The replay uses the app's Transcriber and TranslationService with both
+  tracks treated as participants, an empty glossary and an in-memory sink.
+  It never writes a transcript or bilingual companion.
+- `cer` compares the complete reference turns ending inside the selected
+  ASCEND interval to concatenated accepted ASR output, separately per track.
+  Each pair of values is raw and script-normalized CER. The final audio may
+  include a partial turn. A custom WAV has no associated reference table.
+  This score measures recognition only. It cannot establish translation
+  meaning or confirm an entire deployment on its own.
