@@ -24,8 +24,29 @@ telemetry flags and never requests a download. It does not enforce a firewall.
 - Use `--wav fixtures/asr/real/mixed/mixed_000.wav` for a single public mono
   16 kHz WAV. Only regular files under `fixtures/asr` are accepted. Never put
   a private recording there. Use `--seconds 30` for a shorter smoke test.
+- Use `--paced` for an offline comparison that skips idle gaps. See the
+  timing limits below. Use the default real-time run for 16 GB confirmation.
 - Use `--accelerated` only to stress the queues. A burst of frames builds a
   backlog, so those delays and drops cannot be treated as live results.
+
+## Paced comparison
+
+`python tools/replay_pair.py S2 T1 --paced` feeds every 30 ms frame through
+WebRTC and the application VAD. It schedules both tracks together at segment
+boundaries. The scheduler keeps audio-clock spacing while recognition or
+translation is active. It advances through the remaining idle gap only when
+the previous boundary has cleared the neural gate, both recognition workers
+and queues are idle and the subtitle service and translation pump have no
+work. It does not drain the recognition or translation queues between turns.
+
+The paced estimate adds the audio interval from the last voiced frame to
+the closing frame (`endpoint_s`, normally 13 × 30 ms, zero at the 15 s cap)
+to measured processing from that frame's submission through final subtitle
+delivery. It preserves real neural gate time, queue contention, decoding and
+translation. It compresses audio ingestion and idle time. This changes
+thermal behavior, scheduling and utilization. Do not use paced delays or
+loads as measurements of a live call. Each row names its `mode` as
+`realtime`, `paced` or `stress`.
 
 ## Reading a result
 

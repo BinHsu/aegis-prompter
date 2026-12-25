@@ -26,7 +26,8 @@ def test_public_path_must_stay_inside_fixtures(tmp_path, monkeypatch):
             pair.public_file(path)
 
 
-def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypatch):
+@pytest.mark.parametrize("paced", [False, True])
+def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypatch, paced):
     for module in ("sounddevice", "webrtcvad", "torch", "voice_gate"):
         monkeypatch.setitem(sys.modules, module, Mock())
     monkeypatch.delitem(sys.modules, "transcriber", raising=False)
@@ -61,7 +62,7 @@ def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypa
     with ExitStack() as stack:
         wavs = [tmp_path / "a.wav", tmp_path / "b.wav"]
         tracks = pair.replay(args, wavs, sink, stack, translate)
-        seconds = pair.feed(tracks, wavs, 2, accelerated=True)
+        seconds = pair.feed(tracks, wavs, 2, accelerated=not paced, paced=paced)
         sink.drain()
     report = pair.summarize(tracks, seconds, False)
     assert report["translated"] == report["eligible"] == 2
@@ -70,6 +71,9 @@ def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypa
     for turn in report["turns"]:
         assert turn["language"] == "en"
         assert turn["delay_s"] >= turn["asr_s"]
+        if paced:
+            assert turn["endpoint_s"] == pytest.approx(.39)
+            assert turn["asr_s"] >= turn["endpoint_s"]
         assert turn["audio_s"] == pytest.approx(2, abs=.03)
     assert "Please postpone" not in json.dumps(report)
     assert "synthetic translation" not in json.dumps(report)
@@ -91,3 +95,42 @@ def test_gate_skips_and_failures_are_not_hidden(monkeypatch):
     report = pair.summarize([SimpleNamespace(inference_queue=track.segments)], 1, False)
     assert report["eligible"] == 1 and report["coverage"] == 0
     assert len(report["turns"]) == 2 and report["delay"] is None
+
+
+def test_pacer_skips_only_idle_remainder_and_preserves_overlapping_arrivals():
+    clock = [0.]
+    busy_until = [0.]
+    pacer = pair.Pacer(lambda: clock[0] < busy_until[0], lambda: clock[0],
+                       lambda delay: clock.__setitem__(0, clock[0] + delay))
+    pacer.dispatch(3.)
+    assert clock[0] == 0
+    busy_until[0] = .05
+    pacer.dispatch(3.02)
+    assert clock[0] == pytest.approx(.02)
+    pacer.dispatch(8.)
+    assert .05 <= clock[0] <= .052
+    prior = clock[0]
+    busy_until[0] = 1.
+    pacer.dispatch(8.03)
+    assert clock[0] - prior == pytest.approx(.03)
+
+
+def test_boundary_matches_silence_and_duration_limits():
+    b = pair.Boundary()
+    assert not any(b.closes(True) for _ in range(499))
+    assert b.closes(True)
+    assert not any(b.closes(False) for _ in range(25))
+    assert not b.closes(True)
+    assert not any(b.closes(False) for _ in range(12))
+    assert b.closes(False)
+
+
+def test_fast_cer_agrees_with_original_metric():
+    import random
+    from score_real_fixtures import cer
+    rng = random.Random(17)
+    def text():
+        return "".join(rng.choices(" AaZ1_.,\u516b\u65e5", k=rng.randrange(120)))
+    for _ in range(100):
+        a, b = text(), text()
+        assert pair.cer(a, b) == cer(a, b)

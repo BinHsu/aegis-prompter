@@ -43,12 +43,27 @@ class StampedQueue(queue.Queue):
         self.position = 0
         self.current = None
         self.rows = []
+        self.paced = False
+        self.in_flight = False
+        self.pending = 0
+
+    def busy(self):
+        with self.mutex:
+            return self.pending > 0
 
     def put(self, item, *args, **kwargs):
         stamp = self.upstream.end if self.upstream is not None else time.monotonic()
+        if self.upstream is not None and not isinstance(item, threading.Event):
+            with self.mutex:
+                self.pending += 1
         super().put((stamp, item), *args, **kwargs)
 
     def get(self, *args, **kwargs):
+        if self.in_flight:
+            # The ASR worker requests another item only after its listener returns.
+            with self.mutex:
+                self.pending -= 1
+            self.in_flight = False
         stamp, item = super().get(*args, **kwargs)
         if isinstance(item, threading.Event):
             item.set()
@@ -56,9 +71,17 @@ class StampedQueue(queue.Queue):
         if self.upstream is None:
             self.position += BLOCK
             if item[1]:
-                self.end = (stamp, self.position / RATE)
+                self.end = (stamp, self.position / RATE, 0.)
+            elif self.paced and self.end:
+                # Timestamp the last voiced frame on the audio clock, relative
+                # to this frame's submission. Queue and neural gate time remain real.
+                silence = self.position / RATE - self.end[1]
+                self.end = (stamp - silence, self.end[1], silence)
         else:
+            self.in_flight = True
             self.current = dict(end=stamp[0], audio_s=stamp[1], status="ASR filtered")
+            if self.upstream.paced:
+                self.current["endpoint_s"] = stamp[2]
             self.rows.append(self.current)
         return item
 
@@ -130,7 +153,49 @@ class Backend(tr.TranslatorBackend):
         self.resources.close()
 
 
-def feed(tracks, wavs, seconds, accelerated):
+class Boundary:
+    """Predict only scheduling points. The app still cuts and gates each segment."""
+    def __init__(self):
+        self.voiced = self.silence = 0
+
+    def closes(self, speech):
+        if speech:
+            self.voiced += 1
+            self.silence = 0
+        else:
+            self.silence += 1
+        if self.voiced and (self.silence >= int(.4 / .03) or self.voiced >= int(15 / .03)):
+            self.voiced = self.silence = 0
+            return True
+        return False
+
+
+class Pacer:
+    """Keep audio-clock spacing between dispatches while downstream workers are busy."""
+    def __init__(self, busy, now=time.monotonic, sleep=time.sleep):
+        self.busy, self.now, self.sleep = busy, now, sleep
+        self.origin = now()
+
+    def dispatch(self, audio_position):
+        due = self.origin + audio_position
+        while (remaining := due - self.now()) > 0:
+            if not self.busy():
+                self.origin -= remaining
+                return
+            self.sleep(min(remaining, .002))
+
+
+def busy(tracks):
+    if any(t.inference_queue.busy() for t in tracks):
+        return True
+    service = tracks[0].turn_listener.__self__
+    with service._lock:
+        if service._open:
+            return True
+    return not service.worker._pump_idle.is_set()
+
+
+def feed(tracks, wavs, seconds, accelerated=False, paced=False):
     import numpy as np
     import soundfile as sf
 
@@ -142,17 +207,34 @@ def feed(tracks, wavs, seconds, accelerated):
         if count <= 0:
             raise ValueError("Empty replay")
         started = time.monotonic()
+        if paced:
+            pacer = Pacer(lambda: busy(tracks))
+            boundaries = [Boundary() for _ in tracks]
+            for track in tracks:
+                track.audio_queue.paced = True
         # Flush the final segment through the same WebRTC hangover and silence rule.
         for offset in range(0, count + RATE, BLOCK):
-            if not accelerated:
+            if not accelerated and not paced:
                 time.sleep(max(0, started + (offset + BLOCK) / RATE - time.monotonic()))
+            frames = []
             for track, wav in zip(tracks, inputs):
                 frame = np.zeros(BLOCK, dtype="int16")
                 size = min(BLOCK, count - offset)
                 if size > 0:
                     frame[:size] = wav.read(size, dtype="int16")
                 speech = track.vad.is_speech(frame.tobytes(), RATE)
-                track.audio_queue.put((frame, speech), timeout=5)
+                frames.append((frame, speech))
+            # Update both predictors, including simultaneous boundaries.
+            closes = paced and any([b.closes(item[1]) for b, item in zip(boundaries, frames)])
+            if closes:
+                pacer.dispatch((offset + BLOCK) / RATE)
+            for track, item in zip(tracks, frames):
+                track.audio_queue.put(item, timeout=5)
+            if closes:
+                # Wait for VAD to reject or enqueue on both tracks before
+                # checking downstream idleness. Never drain ASR here.
+                for track in tracks:
+                    track.audio_queue.drain()
         for track in tracks:
             track.audio_queue.drain()
             track.inference_queue.drain()
@@ -205,10 +287,35 @@ def replay(args, wavs, sink, stack, translator):
     return tracks
 
 
+def cer(reference, hypothesis):
+    """Exact Levenshtein CER with the fixture normalizer and a bit-vector DP column."""
+    from score_real_fixtures import normalise
+    ref, hyp = normalise(reference), normalise(hypothesis)
+    if not ref:
+        return None
+    masks = {}
+    for i, ch in enumerate(ref):
+        masks[ch] = masks.get(ch, 0) | (1 << i)
+    distance = len(ref)
+    high = 1 << (distance - 1)
+    positive, negative = -1, 0
+    for ch in hyp:
+        same = masks.get(ch, 0)
+        vertical = same | negative
+        horizontal = (((same & positive) + positive) ^ positive) | same
+        plus = negative | ~(horizontal | positive)
+        minus = positive & horizontal
+        distance += bool(plus & high) - bool(minus & high)
+        plus = (plus << 1) | 1
+        minus <<= 1
+        positive = minus | ~(vertical | plus)
+        negative = plus & vertical
+    return distance / len(ref)
+
+
 def summarize(tracks, seconds, reference):
     import numpy as np
     from opencc import OpenCC
-    from score_real_fixtures import cer
 
     refs = []
     if reference:
@@ -246,7 +353,7 @@ def run(args):
         translator = load(args.translator, stack)
         tracks = replay(args, wavs, sink, stack, translator)
         load_s = time.monotonic() - start
-        seconds = feed(tracks, wavs, args.seconds, args.accelerated)
+        seconds = feed(tracks, wavs, args.seconds, args.accelerated, args.paced)
         sink.drain()
         elapsed = time.monotonic() - start - load_s
         metrics = monitor.finish()
@@ -257,7 +364,9 @@ def run(args):
         after = command("memory_pressure", "-Q").strip()
     return dict(speech=args.speech, translation=args.translator, target=args.target,
                 chip=chip, ram_bytes=ram, pressure_before=before, pressure_after=after,
-                accelerated=args.accelerated, duration_s=seconds, replay_s=elapsed, load=load_s,
+                mode="paced" if args.paced else "stress" if args.accelerated else "realtime",
+                accelerated=args.accelerated, paced=args.paced,
+                duration_s=seconds, replay_s=elapsed, load=load_s,
                 **metrics, **summarize(tracks, seconds, not args.wav))
 
 
@@ -268,7 +377,9 @@ if __name__ == "__main__":
     parser.add_argument("--target", choices=("zh-CN", "en"))
     parser.add_argument("--wav", type=Path, help="Public mono 16 kHz WAV under fixtures/asr")
     parser.add_argument("--seconds", type=float, default=600)
-    parser.add_argument("--accelerated", action="store_true", help="Queue stress only, not live latency")
+    speed = parser.add_mutually_exclusive_group()
+    speed.add_argument("--paced", action="store_true", help="Skip idle gaps between segment dispatches")
+    speed.add_argument("--accelerated", action="store_true", help="Queue stress only, not live latency")
     args = parser.parse_args()
     os.environ.update(HF_HOME=str(HOME), HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
                       HF_HUB_DISABLE_IMPLICIT_TOKEN="1", TRANSFORMERS_OFFLINE="1",

@@ -1017,13 +1017,16 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
-### `tests/unit/test_replay_pair.py` — 93 lines
+### `tests/unit/test_replay_pair.py` — 136 lines
 
 Pair replay tests over synthetic frames and stub engines. No native models or devices.
 
 - `test_public_path_must_stay_inside_fixtures()` (L14)
-- `test_pair_replay_times_both_tracks_and_preserves_language()` (L29)
-- `test_gate_skips_and_failures_are_not_hidden()` (L78)
+- `test_pair_replay_times_both_tracks_and_preserves_language()` (L30)
+- `test_gate_skips_and_failures_are_not_hidden()` (L82)
+- `test_pacer_skips_only_idle_remainder_and_preserves_overlapping_arrivals()` (L100)
+- `test_boundary_matches_silence_and_duration_limits()` (L118)
+- `test_fast_cer_agrees_with_original_metric()` (L128)
 
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
@@ -1682,29 +1685,36 @@ Re-listen to any audio or video file, not only a session this application retain
 - `parse_args()` (L176)
 - `main()` (L202)
 
-### `tools/replay_pair.py` — 280 lines
+### `tools/replay_pair.py` — 391 lines
 
 Replay a public WAV through one offline speech and subtitle pair on macOS.
 
 - `public_file()` (L26)
 - `class StampedQueue` (L37)
+  - `busy()`
   - `put()`
   - `get()`
   - `drain()`
-- `class Sink` (L73)
+- `class Sink` (L96)
   - `add()`
   - `set_translation()`
   - `drain()`
-- `class Track` (L109)
+- `class Track` (L132)
   - `add_entry()`
-- `class Backend` (L119)
+- `class Backend` (L142)
   - `translate()`
   - `close()`
-- `feed()` (L133)
-- `make_decoder()` (L162)
-- `replay()` (L175)
-- `summarize()` (L208)
-- `run()` (L235)
+- `class Boundary` (L156)
+  - `closes()`
+- `class Pacer` (L173)
+  - `dispatch()`
+- `busy()` (L188)
+- `feed()` (L198)
+- `make_decoder()` (L244)
+- `replay()` (L257)
+- `cer()` (L290)
+- `summarize()` (L316)
+- `run()` (L342)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 
