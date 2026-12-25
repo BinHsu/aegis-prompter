@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**104 Python files.**
+**106 Python files.**
 
 ## `src/`
 
@@ -1063,6 +1063,16 @@ Unit tests for the queue-dwell report in tools/soak_capture.py (no audio, no dev
 - `test_disjoint_windows_are_solo_even_on_different_roles()` (L76)
 - `test_contention_is_read_from_inference_not_from_the_dwell()` (L83)
 
+### `tests/unit/test_summarize_pairs.py` — 72 lines
+
+Deterministic pair reports from invented measurements, with no audio or weights.
+
+- `row()` (L9)
+- `test_partial_read_safe_output_and_unfinished_final_write()` (L22)
+- `test_full_matrix_is_ordered_and_uses_strict_decimal_limit()` (L38)
+- `test_dominance_requires_accuracy_resources_latency_meaning_and_both_coverages()` (L56)
+- `test_rejects_repeated_or_incompatible_trials()` (L66)
+
 ### `tests/unit/test_system_audio.py` — 209 lines
 
 Participant-track backend selection and helper lifecycle (R1, R5, R6, R7, R25, R39).
@@ -1775,6 +1785,20 @@ Run capture for an hour through the real device path, and report whether it degr
 - `mark_contended()` (L153)
 - `sample_memory()` (L166)
 - `main()` (L175)
+
+### `tools/summarize_pairs.py` — 205 lines
+
+Summarize offline pair JSONL without publishing utterances, host names or file paths.
+
+- `number()` (L22)
+- `validate()` (L28)
+- `read_rows()` (L58)
+- `table()` (L88)
+- `exceptions()` (L117)
+- `metrics()` (L143)
+- `dominates()` (L153)
+- `pareto()` (L160)
+- `render()` (L186)
 
 ### `tools/verify_capture_end_to_end.py` — 135 lines
 
