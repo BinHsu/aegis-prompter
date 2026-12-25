@@ -1165,8 +1165,13 @@ def _render_translation_controls():
         return None
     entry = entries.get(selected)
     if entry and not entry.installed():
-        st.caption("Not installed. Translation stays off.")
-        st.code(entry.install, language="text")
+        st.caption("Not installed or missing a loader. Translation stays off.")
+        install = entry.install
+        if entry.artifact:
+            import shlex
+            install = shlex.join(["python", "tools/install_pair.py", entry.artifact.key,
+                                  "--storage-root", settings.get("STORAGE_ROOT", "")])
+        st.code(install, language="text")
         return None
     on = st.checkbox("Translate this meeting", value=False, key="pf_translate")
     st.caption("Optional and off every meeting. Adds a machine-translated second line under "

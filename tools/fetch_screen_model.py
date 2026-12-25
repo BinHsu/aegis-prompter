@@ -67,10 +67,11 @@ def verify(path, metadata):
             raise ValueError(f"Checksum mismatch for {path.name}")
 
 
-def fetch(key):
+def fetch(key, home=None):
+    home = HOME if home is None else home
     repo, revision, weight = SOURCES[key]
-    folder = HOME / key
-    if HOME.is_symlink() or folder.is_symlink():
+    folder = home / key
+    if home.is_symlink() or folder.is_symlink():
         raise ValueError("Expected a local benchmark cache")
     metadata = json.loads(subprocess.check_output(
         CURL + [f"https://huggingface.co/api/models/{repo}/revision/{revision}?blobs=true"]))

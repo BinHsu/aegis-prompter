@@ -25,10 +25,25 @@ func serve() async throws {
     }
     let toEnglish = TranslationSession(installedSource: chinese, target: english)
     let toChinese = TranslationSession(installedSource: english, target: chinese)
+    let traditional = Locale.Language(identifier: "zh-Hant")
+    var toTraditional: TranslationSession?
     try reply(["status": "ready"])
     while let line = readLine() {
         do {
             let request = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
+            if request.target == "zh-TW" {
+                if toTraditional == nil,
+                   await availability.status(from: english, to: traditional) == .installed {
+                    toTraditional = TranslationSession(installedSource: english, target: traditional)
+                }
+                guard let session = toTraditional else {
+                    try reply(["error": "Install Traditional Chinese first"])
+                    continue
+                }
+                let response = try await session.translate(request.text)
+                try reply(["text": response.targetText])
+                continue
+            }
             guard request.target == "zh-CN" || request.target == "en" else {
                 try reply(["error": "Unsupported target"])
                 continue

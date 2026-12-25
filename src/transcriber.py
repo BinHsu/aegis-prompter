@@ -33,8 +33,11 @@ def _local_model(model_id, entry):
     """Load once across both tracks, inside serialized warm-up."""
     if entry.loader != "mlx-audio":
         raise ValueError("Unknown local ASR loader")
-    from huggingface_hub import snapshot_download
-    path = snapshot_download(model_id, revision=entry.revision, local_files_only=True)
+    if entry.artifact:
+        path = str(entry.artifact.verify())
+    else:
+        from huggingface_hub import snapshot_download
+        path = snapshot_download(model_id, revision=entry.revision, local_files_only=True)
     from mlx_audio.stt.utils import load_model
     return load_model(path)
 
@@ -43,6 +46,11 @@ def normalize_language(value, text):
     """Map model-specific labels to gate codes. Preserve unsupported language refusals."""
     import translation
 
+    # MLX Audio Qwen ASR returns one label per batch, including a single VAD segment.
+    if isinstance(value, (list, tuple)):
+        if len(value) > 1:
+            return None
+        value = value[0] if value else None
     label = str(value or "").strip().lower().removeprefix("<|").removesuffix("|>")
     language = label.replace("_", "-").split("-")[0]
     if language in ("zh", "zho", "cmn", "chinese", "mandarin"):

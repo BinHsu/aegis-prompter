@@ -11,8 +11,8 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ## Model screening
 
-The menus, Simplified Chinese target and meeting cases are ready for screening.
-Keep alternatives off until their AI-BOM rows qualify under ADR 0018. Collect
+S2, S3 and S8 are provisionally available behind opt-in under ADR 0018.
+Keep Whisper as the default while evaluating subtitle pairs. Collect
 combined footprint and turn delays, then repeat finalist pairs on a 16 GB M4
 with an active call.
 

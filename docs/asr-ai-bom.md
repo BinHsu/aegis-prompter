@@ -1,12 +1,50 @@
 # Local ASR bill of materials
 
 [ADR 0018](decisions/0018-swappable-model-provenance-and-opt-in.md) separates screening from admission.
-Only the shipping Whisper family is enabled. No alternative has a complete approval row.
+Whisper is the default. Three provisional alternatives require explicit opt-in.
 A benchmark result alone never makes a model available in settings.
 
 | Model and reference revision | Source, license and origin | Access and conversion | Memory and swap | Offline verification |
 | --- | --- | --- | --- | --- |
 | [Whisper large-v3-turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb) (default) | [OpenAI](https://github.com/openai/whisper), USA, MIT. [MLX Whisper](https://pypi.org/project/mlx-whisper/), MLX Contributors, MIT | Public, ungated, no token. MLX community conversion, FP16 inference. | [V71](../REQUIREMENTS.md) measured 1543.3 MB active after warm-up. That measurement did not establish the swap delta for this revision. | The app switches the Hub offline before warm-up. The runtime accepts an existing cache and does not attest its bytes or quantization. Both views show UNVERIFIED. |
+
+## Provisional speech entries
+
+All three use [MLX Audio 0.6.13](https://pypi.org/project/mlx-audio/0.6.13/)
+for local STT. Access is public and ungated, with no token required.
+Retain Apache-2.0 licence and applicable notices and mark modifications
+on redistribution. No weights ship with the app. The setup command pins
+the upstream snapshot. For S2 and S8 it invokes the [STT converter](../tools/prepare_asr_candidate.py)
+offline at eight bits. S3 loads the original upstream weights unchanged.
+The app checks the local inventory, enforces Hub offline mode before
+loading and supplies only a verified directory to the loader. Runtime
+never fetches a missing alternative. The measurements below use the
+[offline ASCEND screen](../tools/screen_speech.py) on an M4 Pro with 48 GiB.
+They cover the isolated ASR process. Combined call evidence is outstanding.
+
+| ID and pinned source | Maker, country, licence | Format | Peak physical footprint / swap change | Status |
+| --- | --- | --- | --- | --- |
+| [S2 Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0/tree/e7a14c47621a0b2f905fe22e42f601ac0e218201) | Cohere, Canada, Apache-2.0 | MLX Audio 8-bit | 4,315,794,528 bytes / 0 MiB | not yet confirmed on 16 GB |
+| [S3 Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/tree/d99838e261282b5198596c33d7a106ca66230ff0) | Cohere, Canada, Apache-2.0 | upstream safetensors | 2,019,362,520 bytes / 0 MiB | not yet confirmed on 16 GB |
+| [S8 Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0) | Alibaba, **China**, Apache-2.0 | MLX Audio 8-bit | 2,381,613,336 bytes / 0 MiB | not yet confirmed on 16 GB |
+
+| ID | Mixed / Chinese / English CER, % | p50 / p95 ms | Load s | Mean CPU / GPU % | Share of 16 GiB |
+| --- | --- | --- | --- | --- | --- |
+| S2 | 11.04 / 5.74 / 7.70 | 110 / 192 | 0.81 | 31.9 / 77.7 | 25.12% |
+| S3 | 19.62 / 9.42 / 8.46 | 45 / 73 | 0.39 | 39.1 / 71.4 | 11.75% |
+| S8 | 8.30 / 5.88 / 9.94 | 105 / 171 | 1.39 | 76.4 / 83.3 | 13.86% |
+
+The raw and script-normalized rates coincided for each row. S2 had the
+lowest mixed CER among the non-China alternatives. S3 was fastest. S8
+gave up 0.56 percentage points of mixed accuracy against S7 (7.74%) to
+reduce footprint from 4.09 to 2.38 GB and median decode from 221 to 105 ms.
+
+With automatic detection, S2 and S3 omitted language labels on all 80 clips.
+The script fallback yielded 57 Chinese and 23 English labels for S2 and
+56 Chinese and 24 English for S3. S8 returned a one-element list on each
+clip (59 Chinese and 21 English). The adapter unwraps that batch dimension.
+An ambiguous batch stays unclassified. The subtitle gate still checks the
+script of single-language turns and the backend's mixed-turn capability.
 
 ## Operator procedure
 
@@ -14,14 +52,14 @@ Keep `ASR_OPT_IN=false` for ordinary use. The default model is fetched during se
 missing. Existing `mlx-community/whisper-*` and `mlx-community/distil-whisper-*` conversions
 use the same decoder. An unrecognized id fails before automatic ASR acquisition.
 
-For a future admitted alternative, install its reviewed loader separately and provision
-the exact snapshot under the selected storage root's Hugging Face cache. Set
-`ASR_MODEL` to the reviewed repository id, type `true` in `ASR_OPT_IN`, save, and restart
-Streamlit. Revert both fields and restart to restore Whisper. Alternative snapshots
-are resolved with `local_files_only=True`. A cache miss fails startup. There is no cloud
-fallback. Check the model label in settings and alongside live output. UNVERIFIED
-means the declared source cannot be independently matched to the runtime artifact.
-This label never changes admission or enters the source transcript.
+For an alternative, follow [local setup](local-pair-setup.md) and install its
+reviewed speech ID. For example, after installing the loader, run
+`.venv/bin/python tools/install_pair.py S2 --storage-root "/path/to/storage"`.
+Set `ASR_OPT_IN` to `true`, choose the speech model, save and restart Streamlit.
+Revert both fields and restart to restore Whisper. A missing or changed
+artifact fails startup. Check the model label in settings and beside live
+output. UNVERIFIED means the local receipt alone cannot attest upstream
+origin or quantization. This label never enters the source transcript.
 
 ## Review procedure
 
@@ -68,14 +106,13 @@ Three VAD segments survived the first stage. This smoke check cannot establish R
 on the historical corpus. The independent whole-window trial produced one Whisper
 output on 18 quiet inputs before WebRTC segmentation.
 
-## Candidate screening
+## Historical candidate screening
 
 The 48 GiB Apple Silicon host cannot validate 16 GiB memory pressure. All four upstream
 model cards reported Apache-2.0 and ungated access. The exact upstream revisions
 are pinned in [the conversion tool](../tools/prepare_asr_candidate.py).
 Breeze is MediaTek Research (Taiwan), Cohere is Canadian and Qwen is Alibaba (PRC).
-All use the optional MLX Audio STT converter. Alternative weights remain excluded
-from the default and opt-in registries pending admission review.
+All use the optional MLX Audio STT converter. This earlier screen predated provisional admission.
 
 CER is the mean per clip on 40 mixed, 20 Mandarin and 20 English ASCEND clips.
 Script shares count individual Han characters changed by OpenCC t2s and s2t
@@ -97,7 +134,7 @@ Breeze had the strongest Traditional signal and the largest errors on English-on
 Cohere auto-detection worked with language=None. Its low latency and English error rate
 warrant a separate review. Neither the short English clips nor the three background
 segments establish long-monologue or meeting performance. Raw scoring counts script
-differences as errors. No candidate has been promoted.
+differences as errors. The earlier run alone did not qualify a candidate.
 
 ## Round 1 speech commands
 

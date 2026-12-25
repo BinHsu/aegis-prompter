@@ -32,6 +32,11 @@ prompt asks for it explicitly rather than leaving it to be inferred.
 from dataclasses import dataclass
 import re
 
+if __package__:
+    from .local_artifacts import Artifact
+else:
+    from local_artifacts import Artifact
+
 
 # Only shipping families belong in the replacement search prompt.
 #
@@ -75,13 +80,32 @@ class LocalASR:
     loader: str
     obligations: str
     measurement: str
+    artifact: Artifact | None = None
 
     def complete(self):
         return (re.fullmatch("[a-f0-9]{40}", self.revision) is not None
-                and all(value.strip() for value in vars(self).values()))
+                and (self.artifact is None or self.artifact.revision == self.revision)
+                and all(value.strip() for key, value in vars(self).items() if key != "artifact"))
 
 
-LOCAL_ASR: dict[str, LocalASR] = {}
+def _reviewed_speech(key, revision, origin, conversion, peak):
+    artifact = Artifact(key, revision, "model.safetensors", "mlx_audio")
+    return LocalASR(revision, origin, "Apache-2.0", conversion, "mlx-audio",
+                    "Public, ungated. Preserve licence and applicable notices.",
+                    f"{peak} GB peak on 48 GiB, 0 MiB swap change", artifact)
+
+
+LOCAL_ASR: dict[str, LocalASR] = {
+    "CohereLabs/cohere-transcribe-2.0": _reviewed_speech(
+        "S2", "e7a14c47621a0b2f905fe22e42f601ac0e218201", "Cohere (Canada)",
+        "8-bit MLX Audio conversion", "4.32"),
+    "CohereLabs/cohere-transcribe-2.0-nano": _reviewed_speech(
+        "S3", "d99838e261282b5198596c33d7a106ca66230ff0", "Cohere (Canada)",
+        "upstream safetensors", "2.02"),
+    "Qwen/Qwen3-ASR-0.6B": _reviewed_speech(
+        "S8", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "Alibaba (China)",
+        "8-bit MLX Audio conversion", "2.38"),
+}
 
 
 def disqualified_reason(model_id, opt_in=None):
@@ -257,6 +281,12 @@ def speech_installation(model_id, home):
     if not home:
         return "Choose the storage root to check installation."
     entry = LOCAL_ASR.get(model_id)
+    if entry and entry.artifact:
+        if entry.artifact.installed(home):
+            return "Installed locally. Files checked at load."
+        return ("Not installed or missing mlx-audio. " +
+                shlex.join(["python", "tools/install_pair.py", entry.artifact.key,
+                            "--storage-root", str(Path(home).parent.parent)]))
     cache = Path(home) / "hub" / ("models--" + model_id.replace("/", "--"))
     try:
         revision = entry.revision if entry else (cache / "refs/main").read_text().strip()

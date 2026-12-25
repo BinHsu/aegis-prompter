@@ -35,7 +35,7 @@ def test_no_implicit_opt_in_or_unknown_artifact(stack, monkeypatch):
     with pytest.raises(ValueError, match="ASR_OPT_IN"):
         bootstrap.download_models({"ASR_MODEL": MODEL})
     monkeypatch.setenv("ASR_OPT_IN", "true")
-    for unknown in ["Qwen/Qwen3-ASR-0.6B", "mlx-community/Qwen3-ASR", MODEL + "-copy"]:
+    for unknown in ["Qwen/Qwen3-ASR-1.7B", "mlx-community/Qwen3-ASR", MODEL + "-copy"]:
         with pytest.raises(ValueError, match="AI-BOM"):
             stack.resolve_backend(unknown)
     from dataclasses import replace
@@ -139,6 +139,8 @@ def snapshot_download(repo, ignore_patterns):
 
 
 @pytest.mark.parametrize("language,text,expected", [
+    (["Chinese"], "hello", "zh"), (["English"], "\u4f60\u597d", "en"),
+    (["English", "Chinese"], "hello", None), ([], "hello", "en"),
     ("en_US", "hello", "en"), ("Chinese", "\u4f60\u597d", "zh"),
     ("zh-Hans-CN", "\u4f60\u597d", "zh"), ("<|en|>", "hello", "en"),
     (None, "hello", "en"), ("", "\u4f60\u597d", "zh"),
@@ -175,3 +177,42 @@ def test_chip_requirement(monkeypatch, name, unsupported):
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: name)
     assert catalog.unsupported_chip() is unsupported
+
+
+@pytest.mark.parametrize("key,repo,origin", [
+    ("S2", "CohereLabs/cohere-transcribe-2.0", "Canada"),
+    ("S3", "CohereLabs/cohere-transcribe-2.0-nano", "Canada"),
+    ("S8", "Qwen/Qwen3-ASR-0.6B", "China"),
+])
+def test_reviewed_speech_only_loads_from_verified_opt_in(stack, monkeypatch, tmp_path,
+                                                        key, repo, origin):
+    from tools import install_pair
+    import json
+    entry = catalog.LOCAL_ASR[repo]
+    spec = entry.artifact
+    assert spec.key == key and install_pair.lookup(key) == spec
+    assert entry.complete()
+    label = catalog.speech_label(repo)
+    assert all(term in label for term in (origin, "Apache-2.0", "GB peak", catalog.CAPACITY_NOTICE))
+    with pytest.raises(ValueError, match="ASR_OPT_IN"):
+        stack.resolve_backend(repo)
+    monkeypatch.setenv("ASR_OPT_IN", "true")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    snapshot = Mock()
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=snapshot))
+    load = Mock()
+    load.return_value.generate.return_value = SimpleNamespace(text="test", language=["English"])
+    monkeypatch.setitem(sys.modules, "mlx_audio.stt.utils", SimpleNamespace(load_model=load))
+    _, recognize = stack.resolve_backend(repo)
+    with stack.NPU_LOCK:
+        with pytest.raises(ValueError, match="receipt"):
+            recognize([0.0])
+    folder = spec.path()
+    folder.mkdir(parents=True)
+    (folder / spec.filename).write_bytes(b"fixture")
+    (folder / "installation.json").write_text(json.dumps(spec.receipt(folder)))
+    with stack.NPU_LOCK:
+        assert recognize([0.0]) == "test"
+    assert recognize.last_language == "en"
+    load.assert_called_once_with(str(folder))
+    snapshot.assert_not_called()

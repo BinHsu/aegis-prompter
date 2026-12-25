@@ -310,6 +310,7 @@ class LocalTranslator:
     installed: Callable[[], bool]
     load: Callable[[], TranslatorBackend]
     glossary: bool = True
+    artifact: object = None
 
     def label(self, name):
         note = "" if self.glossary else " · no glossary"

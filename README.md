@@ -210,7 +210,7 @@ Everything below is filled in on the **Configure** screen, which is served only 
 | Embedding model | no | Used when compiling the knowledge index. Changing it invalidates an existing index — the vectors are not comparable across models. |
 | LLM base URL / credential / model | no | An OpenAI-compatible endpoint for the generative advisor. Empty hides that advisor entirely. |
 | Speech model | no | Requires Apple M4 or newer. In Configure, check the maker, licence and memory, then select a model. Defaults to `mlx-community/whisper-large-v3-turbo`. Use an MLX community Whisper conversion or an explicitly admitted local alternative. Restart Streamlit after a change. |
-| Enable reviewed local ASR alternatives | no | `ASR_OPT_IN` defaults to false. See the [ASR bill of materials](docs/asr-ai-bom.md) for approved entries, offline provisioning and the UNVERIFIED label. |
+| Enable reviewed local ASR alternatives | no | `ASR_OPT_IN` defaults to false. Follow [local model setup](docs/local-pair-setup.md) for S2, S3 or S8. See the [ASR bill of materials](docs/asr-ai-bom.md) for approved entries, offline provisioning and the UNVERIFIED label. |
 
 Three values are written by the app rather than typed: `HF_HOME`, derived from the storage root, and two sticky preferences set on the pre-flight panel — `ARCHIVE_AUDIO` (audio retention) and `MIC_DEVICE` (the microphone, stored as a device *name*; empty means follow the system default).
 

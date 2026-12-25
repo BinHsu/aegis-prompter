@@ -5,6 +5,10 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added explicit, inventory-checked speech installation for Cohere Transcribe
+  2.0, its Nano variant and Qwen3-ASR 0.6B. All three require opt-in and
+  await 16 GB confirmation. Qwen's single-item language labels now reach
+  the subtitle gate.
 - Added speech and translation selectors, a Simplified Chinese subtitle target,
   meeting meaning checks and language detection from text when ASR omits the code.
 - Isolated cold startup downloads after Archive Re-listen so inference remains offline.

@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**100 Python files.**
+**104 Python files.**
 
 ## `src/`
 
@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1579 lines
+### `src/app.py` — 1584 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -69,8 +69,8 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `render_last_session()` (L1101)
 - `_reset_translation_controls()` (L1139)
 - `_render_translation_controls()` (L1145)
-- `render_preflight()` (L1201)
-- `_running_live_panes()` (L1488)
+- `render_preflight()` (L1206)
+- `_running_live_panes()` (L1493)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -227,21 +227,47 @@ The knowledge index, in Qdrant. One API for the local collection and a remote on
   - `close()`
   - `analyze_dialogue()`
 
-### `src/model_search.py` — 291 lines
+### `src/local_artifacts.py` — 83 lines
+
+Explicit app installs only. A benchmark cache cannot confer admission or opt-in.
+
+- `inventory()` (L13)
+- `class Artifact` (L29)
+  - `path()`
+  - `receipt()`
+  - `installed()`
+  - `verify()`
+  - `load()`
+
+### `src/local_subtitles.py` — 77 lines
+
+Optional offline subtitle engines. No model or package imports during preflight.
+
+- `class Apple` (L7)
+  - `read()`
+  - `translate()`
+  - `close()`
+- `prompt()` (L49)
+- `class GGUF` (L59)
+  - `translate()`
+  - `close()`
+
+### `src/model_search.py` — 321 lines
 
 Whether a configured model still exists, and a prompt for finding a replacement.
 
-- `class LocalASR` (L70)
+- `class LocalASR` (L75)
   - `complete()`
-- `disqualified_reason()` (L87)
-- `disclosure()` (L103)
-- `family_for()` (L116)
-- `availability()` (L139)
-- `build_search_prompt()` (L182)
-- `replacement_advice()` (L222)
-- `speech_label()` (L238)
-- `speech_installation()` (L249)
-- `unsupported_chip()` (L277)
+- `_reviewed_speech()` (L91)
+- `disqualified_reason()` (L111)
+- `disclosure()` (L127)
+- `family_for()` (L140)
+- `availability()` (L163)
+- `build_search_prompt()` (L206)
+- `replacement_advice()` (L246)
+- `speech_label()` (L262)
+- `speech_installation()` (L273)
+- `unsupported_chip()` (L307)
 
 ### `src/postmeeting.py` — 336 lines
 
@@ -303,14 +329,14 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 613 lines
+### `src/transcriber.py` — 621 lines
 
 - `class ASRBackend` (L25)
 - `_local_model()` (L32)
-- `normalize_language()` (L42)
-- `resolve_backend()` (L59)
-- `release_models()` (L110)
-- `class Transcriber` (L167)
+- `normalize_language()` (L45)
+- `resolve_backend()` (L67)
+- `release_models()` (L118)
+- `class Transcriber` (L175)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -322,7 +348,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `start()`
   - `stop()`
 
-### `src/translation.py` — 1009 lines
+### `src/translation.py` — 1010 lines
 
 Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
 
@@ -342,10 +368,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `close()`
 - `class LocalTranslator` (L303)
   - `label()`
-- `local_backend_status()` (L323)
-- `build_local_backend()` (L330)
-- `companion_path()` (L357)
-- `class BilingualCompanion` (L363)
+- `local_backend_status()` (L324)
+- `build_local_backend()` (L331)
+- `companion_path()` (L358)
+- `class BilingualCompanion` (L364)
   - `create()`
   - `register()`
   - `complete()`
@@ -353,10 +379,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_take()`
   - `_run()`
   - `_render()`
-- `class _Item` (L553)
-- `class _Run` (L568)
+- `class _Item` (L554)
+- `class _Run` (L569)
   - `put()`
-- `class TranslationWorker` (L589)
+- `class TranslationWorker` (L590)
   - `submit()`
   - `pending()`
   - `_write()`
@@ -370,7 +396,7 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_pump_loop()`
   - `_close_backend_once()`
   - `stop()`
-- `class TranslationService` (L907)
+- `class TranslationService` (L908)
   - `companion_error()`
   - `_time_label()`
   - `_terminal()`
@@ -543,7 +569,7 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
-### `tests/unit/test_asr_registry.py` — 177 lines
+### `tests/unit/test_asr_registry.py` — 218 lines
 
 Local ASR admission, restart, loader and disclosure contracts.
 
@@ -553,9 +579,10 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_default_still_uses_whisper()` (L78)
 - `test_local_model_never_enters_download_queue()` (L89)
 - `test_archive_before_cold_start()` (L103)
-- `test_local_language_adapter()` (L148)
-- `test_speech_menu_installation()` (L159)
-- `test_chip_requirement()` (L173)
+- `test_local_language_adapter()` (L150)
+- `test_speech_menu_installation()` (L161)
+- `test_chip_requirement()` (L175)
+- `test_reviewed_speech_only_loads_from_verified_opt_in()` (L187)
 
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
@@ -707,6 +734,17 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_warm_up_does_not_block_singleton_construction()` (L59)
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
+
+### `tests/unit/test_install_pair.py` — 96 lines
+
+Pinned app installation and local adapter tests with synthetic files only.
+
+- `test_unsupported_ids_refused_before_fetch()` (L16)
+- `test_staging_and_file_integrity()` (L21)
+- `test_wrong_source_pin_and_unsafe_paths_fail_closed()` (L44)
+- `test_pinned_speech_requires_opt_in_and_matches_revision()` (L54)
+- `test_apple_preserves_target_and_rejects_glossary()` (L67)
+- `test_gguf_uses_screened_prompt_and_cpu_only()` (L81)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1392,7 +1430,7 @@ Build speech fixtures from a public corpus instead of macOS TTS.
 - `fetch()` (L68)
 - `main()` (L116)
 
-### `tools/fetch_screen_model.py` — 103 lines
+### `tools/fetch_screen_model.py` — 104 lines
 
 Fetch a single pinned public benchmark artifact. No app configuration or model code.
 
@@ -1454,6 +1492,17 @@ Build a reusable V52 / 7.3 prompt audio fixture.
 Populate a Hugging Face cache entry with curl, because Python cannot reach the Hub here.
 
 - `curl()` (L34)
+
+### `tools/install_pair.py` — 132 lines
+
+Prepare reviewed app models under the operator's chosen storage root, without selecting them.
+
+- `lookup()` (L27)
+- `check_source()` (L42)
+- `whisper()` (L63)
+- `stage()` (L78)
+- `install()` (L97)
+- `main()` (L113)
 
 ### `tools/measure_asr_latency.py` — 258 lines
 
