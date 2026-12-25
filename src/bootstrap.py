@@ -21,6 +21,7 @@ Responsibilities:
 
 import os
 import sys
+import subprocess
 import tempfile
 import threading
 
@@ -409,6 +410,10 @@ def fingerprint(settings):
     return "|".join(f"{k}={settings.get(k, '')}" for k in keys)
 
 
+# Preserve an operator's launch policy separately from our inference-only lock.
+_LAUNCH_OFFLINE = os.environ.get("HF_HUB_OFFLINE")
+
+
 def enforce_offline():
     """Forbid `huggingface_hub` from touching the network for the rest of this process.
 
@@ -695,6 +700,28 @@ def _watch_repo_bytes(repo_id, total, stop_event, interval=1.0):
     _record_progress(repo_id, max(0, current - baseline), total)
 
 
+def _fetch_missing(repo, snapshot_download):
+    """Keep Archive inference offline even when Start needs a cold download.
+
+    The Hub caches its network policy on import. Lifting it in this process
+    would also let concurrent Re-listen threads contact the Hub.
+    """
+    if os.environ.get("HF_HUB_OFFLINE") != "1":
+        snapshot_download(repo, ignore_patterns=UNUSED_WEIGHT_FORMATS)
+        return
+    env = os.environ.copy()
+    if _LAUNCH_OFFLINE is None:
+        env.pop("HF_HUB_OFFLINE")
+    else:
+        env["HF_HUB_OFFLINE"] = _LAUNCH_OFFLINE
+    subprocess.run([
+        sys.executable, "-c",
+        "import sys; from huggingface_hub import snapshot_download; "
+        "snapshot_download(sys.argv[1], ignore_patterns=sys.argv[2:])",
+        repo, *UNUSED_WEIGHT_FORMATS,
+    ], env=env, check=True)
+
+
 def download_models(settings, on_complete=None, boot_id=None):
     """Fetch any missing weights in the background, reporting progress as it goes (R21, R23).
 
@@ -739,7 +766,7 @@ def download_models(settings, on_complete=None, boot_id=None):
             )
             watcher.start()
             try:
-                snapshot_download(repo, ignore_patterns=UNUSED_WEIGHT_FORMATS)
+                _fetch_missing(repo, snapshot_download)
                 _record_progress(repo, 1, 1, finished=True)
             except Exception as exc:
                 # An essential model that will not download means there is nothing to warm, so

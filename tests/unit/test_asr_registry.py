@@ -98,3 +98,41 @@ def test_local_model_never_enters_download_queue(stack, monkeypatch):
     complete.assert_called_once()
     cached.assert_called_once_with(bootstrap.resolved_model(config, "EMBEDDING_MODEL"))
     snapshot.assert_not_called()
+
+
+def test_archive_before_cold_start(monkeypatch, tmp_path):
+    """Archive may import the Hub first. Only the setup worker may get online."""
+    import relisten
+
+    for name in ("webrtcvad", "sounddevice", "mlx_whisper"):
+        monkeypatch.setitem(sys.modules, name, Mock())
+    monkeypatch.delitem(sys.modules, "transcriber", raising=False)
+    monkeypatch.setattr(bootstrap, "_LAUNCH_OFFLINE", None)
+    monkeypatch.setenv("HF_HUB_OFFLINE", "0")
+    monkeypatch.setenv("HF_HOME", str(tmp_path))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    constants = SimpleNamespace(HF_HUB_OFFLINE=False)
+    monkeypatch.setitem(sys.modules, "huggingface_hub.constants", constants)
+    cold = Mock(side_effect=OSError("offline cache miss"))
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(snapshot_download=cold))
+    monkeypatch.setattr(bootstrap, "_readiness", {})
+    monkeypatch.setattr(bootstrap, "_progress", {})
+    model = bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    monkeypatch.setattr(bootstrap, "required_repos", lambda settings: [model])
+    (tmp_path / "huggingface_hub.py").write_text("""
+import os
+from pathlib import Path
+offline = os.getenv("HF_HUB_OFFLINE") == "1"
+def snapshot_download(repo, ignore_patterns):
+    assert not offline and "onnx/*" in ignore_patterns
+    Path(os.environ["HF_HOME"], "downloaded").write_text(repo)
+""")
+    relisten.run(str(tmp_path / "input.md"), {"mic": str(tmp_path / "missing.wav")},
+                 model_path=model, use_context=False)
+    assert constants.HF_HUB_OFFLINE and os.environ["HF_HUB_OFFLINE"] == "1"
+    complete = Mock()
+    bootstrap.download_models({"ASR_MODEL": model}, on_complete=complete).join(timeout=5)
+    complete.assert_called_once()
+    assert (tmp_path / "downloaded").read_text() == model
+    assert constants.HF_HUB_OFFLINE and os.environ["HF_HUB_OFFLINE"] == "1"
+    assert all(call.kwargs["local_files_only"] for call in cold.call_args_list)

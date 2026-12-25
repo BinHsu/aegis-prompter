@@ -104,49 +104,50 @@ Input-device enumeration. Nothing here loads a model or opens a stream.
 - `default_input_name()` (L43)
 - `resolve_input_device()` (L55)
 
-### `src/bootstrap.py` — 817 lines
+### `src/bootstrap.py` — 844 lines
 
 Configuration, path derivation and startup readiness.
 
-- `class Field` (L44)
-- `read_settings()` (L167)
-- `_quote()` (L187)
-- `render_env()` (L197)
-- `write_settings()` (L223)
-- `delete_settings()` (L258)
-- `normalize_root()` (L274)
-- `derive_paths()` (L288)
-- `resolve_archive_dir()` (L302)
-- `is_configured()` (L310)
-- `missing_required()` (L315)
-- `format_bytes()` (L322)
-- `_tree_stats()` (L331)
-- `inspect_root()` (L359)
-- `_is_writable()` (L375)
-- `fingerprint()` (L397)
-- `enforce_offline()` (L412)
-- `apply_environment()` (L446)
-- `applied_fingerprint()` (L471)
-- `needs_restart()` (L476)
-- `begin_boot()` (L509)
-- `invalidate_boot()` (L517)
-- `current_boot_id()` (L529)
-- `get_readiness()` (L534)
-- `set_readiness()` (L539)
-- `is_ready()` (L549)
-- `progress_snapshot()` (L553)
-- `_record_progress()` (L559)
-- `resolved_model()` (L571)
-- `required_repos()` (L576)
-- `essential_repos()` (L586)
-- `weights_present()` (L613)
-- `repo_cache_dir()` (L633)
-- `expected_repo_bytes()` (L646)
-- `_watch_repo_bytes()` (L673)
-- `download_models()` (L698)
-- `index_status()` (L770)
-- `_host_only()` (L793)
-- `is_local_host()` (L804)
+- `class Field` (L45)
+- `read_settings()` (L168)
+- `_quote()` (L188)
+- `render_env()` (L198)
+- `write_settings()` (L224)
+- `delete_settings()` (L259)
+- `normalize_root()` (L275)
+- `derive_paths()` (L289)
+- `resolve_archive_dir()` (L303)
+- `is_configured()` (L311)
+- `missing_required()` (L316)
+- `format_bytes()` (L323)
+- `_tree_stats()` (L332)
+- `inspect_root()` (L360)
+- `_is_writable()` (L376)
+- `fingerprint()` (L398)
+- `enforce_offline()` (L417)
+- `apply_environment()` (L451)
+- `applied_fingerprint()` (L476)
+- `needs_restart()` (L481)
+- `begin_boot()` (L514)
+- `invalidate_boot()` (L522)
+- `current_boot_id()` (L534)
+- `get_readiness()` (L539)
+- `set_readiness()` (L544)
+- `is_ready()` (L554)
+- `progress_snapshot()` (L558)
+- `_record_progress()` (L564)
+- `resolved_model()` (L576)
+- `required_repos()` (L581)
+- `essential_repos()` (L591)
+- `weights_present()` (L618)
+- `repo_cache_dir()` (L638)
+- `expected_repo_bytes()` (L651)
+- `_watch_repo_bytes()` (L678)
+- `_fetch_missing()` (L703)
+- `download_models()` (L725)
+- `index_status()` (L797)
+- `_host_only()` (L820)
+- `is_local_host()` (L831)
 
 ### `src/build_index.py` — 115 lines
 
@@ -536,7 +537,7 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
-### `tests/unit/test_asr_registry.py` — 100 lines
+### `tests/unit/test_asr_registry.py` — 138 lines
 
 Local ASR admission, restart, loader and disclosure contracts.
 
@@ -545,6 +546,7 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_configuration_selects_local_backend_after_restart()` (L47)
 - `test_default_still_uses_whisper()` (L78)
 - `test_local_model_never_enters_download_queue()` (L89)
+- `test_archive_before_cold_start()` (L103)
 
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
