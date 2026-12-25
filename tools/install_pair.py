@@ -117,6 +117,10 @@ def main():
     args = parser.parse_args()
     if len(args.ids) > 2 or len(set(key[:1] for key in args.ids)) != len(args.ids):
         parser.error("Choose at most one ID of each type")
+    if len(args.ids) == 2:
+        reason = translation.BLOCKED_PAIRS.get(tuple(sorted(args.ids)))
+        if reason:
+            parser.error(reason)
     home = Path(bootstrap.derive_paths(str(args.storage_root))["models"]).resolve()
     if set(home.parts) & {"history", "context", "logs", ".env", ".hf_cache-bench"}:
         parser.error("Use a dedicated app storage root")

@@ -343,6 +343,31 @@ LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {
 }
 
 
+# Pair exclusions apply even when both components qualify on their own.
+BLOCKED_PAIRS = {
+    ("S2", "T2"): "S2 + T2 reached 7.16 GB in paired replay, above the 7 GB budget.",
+}
+
+
+def pair_refusal(speech_model, translator):
+    """Resolve actual registry IDs, including when the caller bypasses preflight."""
+    entry = LOCAL_TRANSLATORS.get(translator)
+    if not entry or not entry.artifact:
+        return None
+    if __package__:
+        from . import model_search
+    else:
+        import model_search
+    speech = model_search.LOCAL_ASR.get(speech_model)
+    if speech and speech.artifact:
+        key = speech.artifact.key
+    elif speech_model == model_search.FAMILIES[-1]["example"]:
+        key = "S1"
+    else:
+        return None
+    return BLOCKED_PAIRS.get((key, entry.artifact.key))
+
+
 def local_backend_status(settings=None):
     if LOCAL_TRANSLATORS:
         return True, ""
@@ -353,6 +378,8 @@ def local_backend_status(settings=None):
 def build_local_backend(settings=None):
     """An explicit per-meeting selection is the opt-in. Never substitute a different model."""
     if not settings or not settings.enabled:
+        return None
+    if pair_refusal(os.getenv("ASR_MODEL", "").strip(), settings.translator):
         return None
     entry = LOCAL_TRANSLATORS.get(settings.translator)
     if not entry or not entry.installed() or (settings.glossary and not entry.glossary):

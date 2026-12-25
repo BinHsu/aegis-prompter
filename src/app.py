@@ -550,6 +550,7 @@ def render_configure(values):
             if st.button("Delete .env", type="primary", use_container_width=True):
                 bootstrap.delete_settings()
                 st.session_state.pop("confirm_reset", None)
+                st.session_state.pop("cfg_speech", None)
                 for field in bootstrap.SETTINGS_FIELDS:
                     st.session_state.pop(f"cfg_{field.key}", None)
                 st.rerun()
@@ -1165,6 +1166,10 @@ def _render_translation_controls():
         return None
     entry = entries.get(selected)
     if entry is None:
+        return None
+    reason = translation.pair_refusal(bootstrap.resolved_model(settings, "ASR_MODEL"), selected)
+    if reason:
+        st.warning(reason + " Choose another translator or start with transcription only.")
         return None
     if not entry.installed():
         st.caption("Not installed or missing a loader. Translation stays off.")

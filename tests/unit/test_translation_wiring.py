@@ -825,3 +825,41 @@ def test_selected_apple_install_appears_without_a_glossary(app_env, monkeypatch)
     assert at.selectbox(key="pf_translate_target").value == "Simplified Chinese"
     assert tr.build_local_backend(tr.TranslationSettings(
         enabled=True, translator=name, glossary=[{"source": "a", "target": "b"}])) is None
+
+
+def test_pair_over_budget_refused_for_the_actual_warmed_speech_model(state, monkeypatch):
+    monkeypatch.delenv("ASR_MODEL", raising=False)
+    state.transcriber_me.model_path = "CohereLabs/cohere-transcribe-2.0"
+    state.translation_backend_factory = MagicMock()
+    assert state.start_recording(enable_rag=False, translation_settings={
+        "enabled": True, "translator": "T2 Gemma 4 E2B Q4_0", "target_language": "en"})
+    assert state.is_running and state.translation_service is None
+    assert "7.16 GB" in state.translation_notice
+    state.translation_backend_factory.assert_not_called()
+    state.stop_recording()
+
+
+def test_over_budget_preflight_explains_refusal_and_leaves_start_enabled(app_env):
+    config = bootstrap.read_settings()
+    config.update(ASR_MODEL="CohereLabs/cohere-transcribe-2.0", ASR_OPT_IN="true")
+    bootstrap.write_settings(config)
+    at = _preflight()
+    at.selectbox(key="pf_translator").select("T2 Gemma 4 E2B Q4_0").run()
+    assert not at.exception
+    assert any("7.16 GB" in warning.value for warning in at.warning)
+    assert not any(c.label == "Translate this meeting" for c in at.checkbox)
+    assert not at.button(key="pf_start_capture").disabled
+
+
+def test_programmatic_factory_refuses_pair_without_replacing_either_model(monkeypatch):
+    from dataclasses import replace
+    factory = MagicMock(return_value=FakeBackend())
+    name = "T2 Gemma 4 E2B Q4_0"
+    row = replace(tr.LOCAL_TRANSLATORS[name], installed=lambda: True, load=factory)
+    monkeypatch.setitem(tr.LOCAL_TRANSLATORS, name, row)
+    monkeypatch.setenv("ASR_MODEL", "CohereLabs/cohere-transcribe-2.0")
+    settings = tr.TranslationSettings(enabled=True, translator=name)
+    assert tr.build_local_backend(settings) is None
+    factory.assert_not_called()
+    monkeypatch.setenv("ASR_MODEL", "CohereLabs/cohere-transcribe-2.0-nano")
+    assert tr.build_local_backend(settings) is factory.return_value

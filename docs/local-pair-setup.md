@@ -5,6 +5,12 @@ settings alone to keep ordinary transcription. The optional path below needs
 an Apple M4 or newer. An entry marked **not yet confirmed on 16 GB** still
 needs a live call test on that machine.
 
+**S2 and T2 cannot run together.** Cohere Transcribe 2.0 with Gemma 4 E2B
+reached 7.16 GB in paired replay, above the 7 GB budget. Setup rejects
+that combination. If installed separately, preflight explains the limit
+and lets you continue with transcription alone. Choose another translator
+explicitly to enable subtitles.
+
 1. Install the app using [the Mac setup instructions](../README.md). In
    **Configure**, choose a storage root and save. Keep that folder path.
 2. Use a [speech ID](asr-ai-bom.md) and a [translator ID](translation-ai-bom.md). In the app's

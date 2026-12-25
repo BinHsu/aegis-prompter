@@ -297,7 +297,7 @@ def speech_installation(model_id, home):
         if entry.artifact.installed(home):
             return "Installed locally. Files checked at load."
         return ("Not installed or missing mlx-audio. " +
-                shlex.join(["python", "tools/install_pair.py", entry.artifact.key,
+                shlex.join([".venv/bin/python", "tools/install_pair.py", entry.artifact.key,
                             "--storage-root", str(Path(home).parent.parent)]))
     cache = Path(home) / "hub" / ("models--" + model_id.replace("/", "--"))
     try:

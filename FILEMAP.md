@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1589 lines
+### `src/app.py` — 1594 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -57,20 +57,20 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `points_off_machine()` (L344)
 - `render_model_availability()` (L354)
 - `render_configure()` (L398)
-- `render_archive()` (L575)
-- `render_readiness()` (L785)
-- `_input_device_names()` (L827)
-- `_default_input_name()` (L843)
-- `_render_microphone_picker()` (L852)
-- `_advisor_html()` (L967)
-- `_advisor_status_html()` (L1003)
-- `_transcript_html()` (L1040)
-- `_translation_html()` (L1085)
-- `render_last_session()` (L1101)
-- `_reset_translation_controls()` (L1139)
-- `_render_translation_controls()` (L1145)
-- `render_preflight()` (L1211)
-- `_running_live_panes()` (L1498)
+- `render_archive()` (L576)
+- `render_readiness()` (L786)
+- `_input_device_names()` (L828)
+- `_default_input_name()` (L844)
+- `_render_microphone_picker()` (L853)
+- `_advisor_html()` (L968)
+- `_advisor_status_html()` (L1004)
+- `_transcript_html()` (L1041)
+- `_translation_html()` (L1086)
+- `render_last_session()` (L1102)
+- `_reset_translation_controls()` (L1140)
+- `_render_translation_controls()` (L1146)
+- `render_preflight()` (L1216)
+- `_running_live_panes()` (L1503)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -187,7 +187,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 630 lines
+### `src/global_state.py` — 635 lines
 
 - `class GlobalState` (L41)
   - `_init_once()`
@@ -205,7 +205,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L629)
+- `get_global_state()` (L634)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -349,7 +349,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `start()`
   - `stop()`
 
-### `src/translation.py` — 1032 lines
+### `src/translation.py` — 1059 lines
 
 Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
 
@@ -370,10 +370,11 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
 - `class LocalTranslator` (L306)
   - `label()`
 - `_reviewed_translator()` (L324)
-- `local_backend_status()` (L346)
-- `build_local_backend()` (L353)
-- `companion_path()` (L380)
-- `class BilingualCompanion` (L386)
+- `pair_refusal()` (L352)
+- `local_backend_status()` (L371)
+- `build_local_backend()` (L378)
+- `companion_path()` (L407)
+- `class BilingualCompanion` (L413)
   - `create()`
   - `register()`
   - `complete()`
@@ -381,10 +382,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_take()`
   - `_run()`
   - `_render()`
-- `class _Item` (L576)
-- `class _Run` (L591)
+- `class _Item` (L603)
+- `class _Run` (L618)
   - `put()`
-- `class TranslationWorker` (L612)
+- `class TranslationWorker` (L639)
   - `submit()`
   - `pending()`
   - `_write()`
@@ -398,7 +399,7 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_pump_loop()`
   - `_close_backend_once()`
   - `stop()`
-- `class TranslationService` (L930)
+- `class TranslationService` (L957)
   - `companion_error()`
   - `_time_label()`
   - `_terminal()`
@@ -515,7 +516,7 @@ Unit tests for tools/analyze_soak_contention.py (no audio, no devices, no NPU).
 - `test_a_shift_of_exactly_the_span_is_a_no_op()` (L101)
 - `test_median_ratio_withholds_itself_when_a_group_is_too_small()` (L113)
 
-### `tests/unit/test_app_screens.py` — 807 lines
+### `tests/unit/test_app_screens.py` — 826 lines
 
 Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test harness.
 
@@ -559,6 +560,7 @@ Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test h
 - `test_the_archive_opens_once_the_engine_has_been_released()` (L758)
 - `test_a_failed_start_can_be_retried_in_place()` (L772)
 - `test_retrying_returns_to_idle_so_the_promise_of_idle_stays_true()` (L793)
+- `test_reviewed_speech_requires_opt_in_and_reset_restores_default()` (L810)
 
 ### `tests/unit/test_asr_eval.py` — 78 lines
 
@@ -738,7 +740,7 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
 
-### `tests/unit/test_install_pair.py` — 115 lines
+### `tests/unit/test_install_pair.py` — 128 lines
 
 Pinned app installation and local adapter tests with synthetic files only.
 
@@ -749,6 +751,7 @@ Pinned app installation and local adapter tests with synthetic files only.
 - `test_apple_preserves_target_and_rejects_glossary()` (L67)
 - `test_gguf_uses_screened_prompt_and_cpu_only()` (L81)
 - `test_translator_pins_and_disclosures_match_installer()` (L99)
+- `test_pair_refused_before_any_setup()` (L119)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1235,7 +1238,7 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_mixed_turns_fail_closed()` (L1507)
 - `test_simplified_target_gate_instruction_and_companion()` (L1518)
 
-### `tests/unit/test_translation_wiring.py` — 827 lines
+### `tests/unit/test_translation_wiring.py` — 865 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1295,6 +1298,9 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_the_stopped_and_evicted_chips_say_so()` (L769)
 - `test_menu_requires_explicit_local_choice_and_never_substitutes()` (L778)
 - `test_selected_apple_install_appears_without_a_glossary()` (L803)
+- `test_pair_over_budget_refused_for_the_actual_warmed_speech_model()` (L830)
+- `test_over_budget_preflight_explains_refusal_and_leaves_start_enabled()` (L842)
+- `test_programmatic_factory_refuses_pair_without_replacing_either_model()` (L854)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 
@@ -1512,7 +1518,7 @@ Populate a Hugging Face cache entry with curl, because Python cannot reach the H
 
 - `curl()` (L34)
 
-### `tools/install_pair.py` — 132 lines
+### `tools/install_pair.py` — 136 lines
 
 Prepare reviewed app models under the operator's chosen storage root, without selecting them.
 

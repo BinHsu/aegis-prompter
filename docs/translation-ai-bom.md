@@ -11,6 +11,14 @@ Follow [local pair setup](local-pair-setup.md) and [ADR 0018](decisions/0018-swa
 | [T2 Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/tree/675cff42a74c774d6cb76f76d8eacb49b48c9b93) | Google, USA, Apache-2.0 | Public, ungated, no token. Google QAT Q4_0 GGUF, `gemma-4-E2B_q4_0-it.gguf`. Preserve applicable licence and notices if redistributed. | 1,678,299,336 bytes / 0 MiB | not yet confirmed on 16 GB |
 | [T6 Hy-MT2 1.8B](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/tree/6c541cd9ceb0f6ae60efb2c29fb597a498203db1) | Tencent, **China**, Apache-2.0 | Public, ungated, no token. Publisher Q4_K_M GGUF, `Hy-MT2-1.8B-Q4_K_M.gguf`. Preserve applicable licence and notices if redistributed. | 1,121,863,912 bytes / 0 MiB | not yet confirmed on 16 GB |
 
+## Pair exclusions
+
+S2 with T2 exceeded the 7 GB budget in both directions. Paced replay
+measured 7,131,570,144 bytes for Simplified Chinese and 7,156,768,784 bytes
+for English. Both components remain available separately. The installer,
+preflight and session start refuse this combination. The app never chooses
+an alternative automatically.
+
 ## Implementation and verification
 
 - T1 compiles the [Swift helper](../tools/apple_translation.swift), source

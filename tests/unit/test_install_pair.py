@@ -113,3 +113,16 @@ def test_translator_pins_and_disclosures_match_installer(monkeypatch):
     settings = installer.translation.TranslationSettings
     for invalid in (None, "absent"):
         assert installer.translation.build_local_backend(settings(enabled=True, translator=invalid)) is None
+
+
+@pytest.mark.parametrize("ids", [("S2", "T2"), ("T2", "S2")])
+def test_pair_refused_before_any_setup(ids, tmp_path, monkeypatch, capsys):
+    stage = Mock()
+    monkeypatch.setattr(installer, "install", stage)
+    monkeypatch.setattr(sys, "argv", ["install_pair.py", *ids, "--storage-root", str(tmp_path)])
+    with pytest.raises(SystemExit) as stopped:
+        installer.main()
+    assert stopped.value.code == 2
+    assert "7.16 GB" in capsys.readouterr().err
+    stage.assert_not_called()
+    assert not list(tmp_path.iterdir())

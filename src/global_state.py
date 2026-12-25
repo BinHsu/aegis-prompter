@@ -357,6 +357,11 @@ class GlobalState:
         settings = translation.TranslationSettings.from_arming(translation_settings)
         if not settings.enabled:
             return
+        for track in (self.transcriber_me, self.transcriber_other):
+            reason = translation.pair_refusal(getattr(track, "model_path", None), settings.translator)
+            if reason:
+                self.translation_notice = reason + " Transcription continues without translation."
+                return
         try:
             backend = self.translation_backend_factory(settings)
         except Exception as exc:

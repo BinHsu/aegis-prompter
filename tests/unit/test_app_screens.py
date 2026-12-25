@@ -805,3 +805,22 @@ def test_retrying_returns_to_idle_so_the_promise_of_idle_stays_true(app_env, mon
 
     assert bootstrap.get_readiness()["state"] == bootstrap.IDLE
     assert not at.exception
+
+
+def test_reviewed_speech_requires_opt_in_and_reset_restores_default(app_env, monkeypatch):
+    configure(app_env)
+    monkeypatch.setattr(bootstrap, "is_local_host", lambda host: True)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["role"] = "staff"
+    at.session_state["show_configure"] = True
+    at.run()
+    at.selectbox(key="cfg_speech").select("Qwen/Qwen3-ASR-0.6B").run()
+    assert next(b for b in at.button if "Save" in b.label).disabled
+    assert any(".venv/bin/python tools/install_pair.py S8" in t.value for t in at.text)
+    at.text_input(key="cfg_ASR_OPT_IN").set_value("true").run()
+    assert not next(b for b in at.button if "Save" in b.label).disabled
+    next(b for b in at.button if "Reset" in b.label).click().run()
+    next(b for b in at.button if b.label == "Delete .env").click().run()
+    assert not at.exception
+    assert at.selectbox(key="cfg_speech").value == bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    assert not at.text_input(key="cfg_ASR_OPT_IN").value

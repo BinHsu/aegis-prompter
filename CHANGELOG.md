@@ -4,6 +4,11 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+- Blocked S2 with T2 after the pair exceeded 7 GB. A blocked subtitle
+  selection leaves transcription available. Reset also clears the speech
+  picker and restores the default.
+
 ### Added
 - Added opt-in installed Apple Translation, Gemma 4 E2B and Hy-MT2 subtitle engines.
   All stay off until selected for a meeting. Apple uses local language
