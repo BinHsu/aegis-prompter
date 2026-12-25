@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**107 Python files.**
+**104 Python files.**
 
 ## `src/`
 
@@ -227,12 +227,12 @@ The knowledge index, in Qdrant. One API for the local collection and a remote on
   - `close()`
   - `analyze_dialogue()`
 
-### `src/local_artifacts.py` — 85 lines
+### `src/local_artifacts.py` — 114 lines
 
 Explicit app installs only. A benchmark cache cannot confer admission or opt-in.
 
 - `inventory()` (L13)
-- `class Artifact` (L31)
+- `class Artifact` (L36)
   - `path()`
   - `receipt()`
   - `installed()`
@@ -740,7 +740,7 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
 
-### `tests/unit/test_install_pair.py` — 141 lines
+### `tests/unit/test_install_pair.py` — 200 lines
 
 Pinned app installation and local adapter tests with synthetic files only.
 
@@ -753,6 +753,8 @@ Pinned app installation and local adapter tests with synthetic files only.
 - `test_translator_pins_and_disclosures_match_installer()` (L99)
 - `test_pair_refused_before_any_setup()` (L119)
 - `test_cpu_loader_requires_exact_source_and_disables_both_forced_switches()` (L131)
+- `test_fast_load_and_strict_recheck()` (L144)
+- `test_legacy_receipt_upgrade_requires_matching_hashes()` (L182)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1370,31 +1372,6 @@ CLI ASR bake-off harness for R37 / R8 / R10 / latency (STATE 7.2).
 - `fixture_fingerprint()` (L568)
 - `main()` (L588)
 
-### `tools/bench_asr_backends.py` — 150 lines
-
-One fresh process per offline ASR evaluation. No audio hardware.
-
-- `swap()` (L18)
-- `class Counter` (L24)
-  - `add_entry()`
-- `smoke()` (L31)
-- `run()` (L59)
-
-### `tools/bench_translation.py` — 260 lines
-
-Run one offline subtitle candidate per process against public, authored turns.
-
-- `swap()` (L20)
-- `prompt()` (L26)
-- `load()` (L36)
-- `percentile()` (L86)
-- `evaluate()` (L91)
-- `class Timing` (L141)
-  - `emit()`
-- `replay()` (L155)
-- `run()` (L193)
-- `measure()` (L220)
-
 ### `tools/build_conversation_fixture.py` — 226 lines
 
 Build a two-track conversation fixture with an exact reference timeline.
@@ -1465,13 +1442,6 @@ Fetch a single pinned public benchmark artifact. No app configuration or model c
 - `destination()` (L51)
 - `verify()` (L60)
 - `fetch()` (L70)
-
-### `tools/fetch_translation_models.py` — 52 lines
-
-Anonymous benchmark-only downloads. No model code or operator settings.
-
-- `prepare_audio()` (L13)
-- `fetch()` (L38)
 
 ### `tools/gen_asr_fixtures.py` — 299 lines
 
@@ -1768,18 +1738,19 @@ Score ASR candidates against real recorded speech with published ground truth.
 - `score()` (L71)
 - `main()` (L106)
 
-### `tools/screen_speech.py` — 161 lines
+### `tools/screen_speech.py` — 166 lines
 
 One offline ASR screen per fresh process, using 80 published ASCEND clips.
 
-- `command()` (L22)
-- `peak_bytes()` (L26)
-- `class ResourceMonitor` (L34)
+- `command()` (L21)
+- `swap()` (L25)
+- `peak_bytes()` (L31)
+- `class ResourceMonitor` (L39)
   - `sample()`
   - `finish()`
-- `decoder()` (L74)
-- `screen()` (L97)
-- `speech_probe()` (L144)
+- `decoder()` (L79)
+- `screen()` (L102)
+- `speech_probe()` (L149)
 
 ### `tools/screen_translation.py` — 213 lines
 

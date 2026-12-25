@@ -267,8 +267,8 @@ def installed_pair(root, speech, translator):
         raise ValueError("Whisper uses the original benchmark cache. Omit --storage-root.")
     if not voice.installed(home) or not subtitles.installed(home):
         raise ValueError("Install both selected models and their loaders first")
-    speech_dir = voice.verify(home)
-    subtitle_dir = subtitles.verify(home)
+    speech_dir = voice.verify(home, full=True)
+    subtitle_dir = subtitles.verify(home, full=True)
     return speech_dir, subtitle_dir / subtitles.filename if translator == "T1" else subtitle_dir
 
 

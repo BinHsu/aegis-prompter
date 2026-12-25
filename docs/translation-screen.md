@@ -32,7 +32,7 @@ swiftc -O tools/apple_translation.swift -o .hf_cache-bench/apple_translation
 For T2 through T8, use the corresponding ID in place of T2 and run
 `python tools/fetch_screen_model.py T2` while online. The fetcher pins the
 repo, revision and weight filename. Keep one new candidate at a time. T6 can
-also reuse the existing benchmark cache from `tools/fetch_translation_models.py`.
+also reuse the existing benchmark cache under `Hy-MT2-1.8B-GGUF`.
 
 ## Run offline
 

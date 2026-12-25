@@ -10,8 +10,9 @@ import re
 RECEIPT = "installation.json"
 
 
-def inventory(folder):
-    """Hash installed outputs, including converted weights and tokenizer metadata."""
+def inventory(folder, *, full):
+    """Always collect metadata. Only read model contents for full checks."""
+    manifest = {}
     files = {}
     for path in sorted(folder.rglob("*")):
         if path.name.casefold() in ("history", "context", "logs", ".env"):
@@ -22,9 +23,13 @@ def inventory(folder):
             continue
         if not path.is_file():
             raise ValueError("Unexpected model file type")
-        with path.open("rb") as stream:
-            files[str(path.relative_to(folder))] = hashlib.file_digest(stream, "sha256").hexdigest()
-    return files
+        name = str(path.relative_to(folder))
+        info = path.stat()
+        manifest[name] = [info.st_size, info.st_mtime_ns]
+        if full:
+            with path.open("rb") as stream:
+                files[name] = hashlib.file_digest(stream, "sha256").hexdigest()
+    return manifest, files
 
 
 @dataclass(frozen=True)
@@ -50,10 +55,11 @@ class Artifact:
             raise ValueError("Unexpected link in model path")
         return folder
 
-    def receipt(self, folder):
+    def receipt(self, folder, *, full=True):
         if not (folder / self.filename).is_file():
             raise ValueError("Expected model file missing")
-        return dict(key=self.key, revision=self.revision, files=inventory(folder))
+        manifest, files = inventory(folder, full=full)
+        return dict(key=self.key, revision=self.revision, manifest=manifest, files=files)
 
     def installed(self, home=None):
         """Menu check only. Check the full inventory again on actual load."""
@@ -65,13 +71,36 @@ class Artifact:
         except (OSError, ValueError, ImportError):
             return False
 
-    def verify(self, home=None):
+    def verify(self, home=None, *, full=False, upgrade=False):
         folder = self.path(home)
         receipt = folder / RECEIPT
         if receipt.is_symlink() or not receipt.is_file():
             raise ValueError("Missing model installation receipt")
-        if json.loads(receipt.read_text(encoding="utf8")) != self.receipt(folder):
+        saved = json.loads(receipt.read_text(encoding="utf8"))
+        if not isinstance(saved, dict) or not isinstance(saved.get("files"), dict):
+            raise ValueError("Invalid model installation receipt")
+        legacy = "manifest" not in saved
+        # The Apple helper is executable and small enough to hash on every load.
+        full = (full or upgrade or legacy or self.key == "T1"
+                or os.environ.get("AEGIS_VERIFY_SHA256", "").lower() in ("true", "1"))
+        current = self.receipt(folder, full=full)
+        if legacy:
+            saved["manifest"] = current["manifest"]
+        if saved["manifest"] != current["manifest"]:
             raise ValueError("Installed model files changed since setup")
+        if not full:
+            if (saved["files"].keys() != current["manifest"].keys()
+                    or not all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v)
+                               for v in saved["files"].values())):
+                raise ValueError("Invalid model installation hashes")
+            current["files"] = saved["files"]
+        if saved != current:
+            raise ValueError("Installed model files changed since setup")
+        if legacy and upgrade:
+            import tempfile
+            with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as tmp:
+                json.dump(current, tmp, sort_keys=True)
+            Path(tmp.name).replace(receipt)
         return folder
 
     def load(self):

@@ -1516,10 +1516,10 @@ def test_mixed_turns_fail_closed(env, capability, code, duration):
 
 
 def test_simplified_target_gate_instruction_and_companion(tmp_path):
-    from tools import bench_translation
+    from tools import screen_translation
     target = "zh-CN"
     assert "Simplified Chinese" in tr.build_instruction(target)
-    assert "Simplified Chinese" in bench_translation.prompt(
+    assert "Simplified Chinese" in screen_translation.prompt(
         {"glossary": [], "target": target, "text": "hello"})
     assert tr.decide("zh", 3, "\u4f60\u597d", target)[0] == tr.STATUS_SKIPPED_TARGET
     assert tr.decide("en", 3, "hello", target)[0] == tr.STATUS_PENDING

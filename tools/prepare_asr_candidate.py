@@ -27,7 +27,7 @@ def prepare(name, home, fetch):
     else:
         command.extend(["--dtype", "float16"])
     subprocess.run(command, check=True, env=dict(os.environ, HF_HUB_OFFLINE="1"))
-    print(f"Run tools/bench_asr_backends.py --hf-home {home} --backend mlx-audio --model {target}")
+    print(f"Converted model saved to {target}")
 
 
 if __name__ == "__main__":

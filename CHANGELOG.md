@@ -4,6 +4,12 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Reviewed weights now load with file list, size and timestamp checks.
+  Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)
+  is available at launch. Consolidated the earlier benchmark tools into
+  the speech and translation screens.
+
 ### Fixed
 - Fixed cold startup after Archive Re-listen. Running Archive first no longer
   prevents the initial model download. Inference remains offline.

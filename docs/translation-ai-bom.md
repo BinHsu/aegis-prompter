@@ -28,7 +28,7 @@ an alternative automatically.
   Language assets follow the host OS and cannot be pinned independently.
 - GGUF entries load only the installed file with the CPU-only
   [llama-cpp-python 0.3.38](https://pypi.org/project/llama-cpp-python/0.3.38/)
-  loader and the same instruction as the [screen](../tools/bench_translation.py).
+  loader and the same instruction as the [screen](../tools/screen_translation.py).
   Both adapters check local file inventories at load. No backend accepts an
   endpoint or substitutes another model. No weights ship with Aegis.
 - The [offline screen](translation-screen.md) used the 40 authored meeting
@@ -72,19 +72,9 @@ Disable both forced Metal flags at lines 129–130 in the disposable source tree
 before building with GGML_METAL and GGML_METAL_EMBED_LIBRARY off. The CPU driver
 also checks llama_supports_gpu_offload() before use.
 
-Run from the repo root. The explicit fetch step populates a separate cache only.
-Anonymous downloads include both experimental Tencent backends. Skip setup if those
-models are outside the operator's permitted evaluation scope.
-
-```sh
-export HF_HOME="$PWD/.hf_cache-bench" HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1
-python tools/fetch_translation_models.py
-export HF_HUB_OFFLINE=1
-python tools/bench_translation.py --hf-home "$HF_HOME" --backend opus
-python tools/bench_translation.py --hf-home "$HF_HOME" --backend cpu
-python -m mlx_lm convert --hf-path "$HF_HOME/Hy-MT2-1.8B" --mlx-path "$HF_HOME/hy-4bit" -q --q-bits 4
-python tools/bench_translation.py --hf-home "$HF_HOME" --backend mlx
-```
+The [historical runners at 366e734](https://github.com/BinHsu/aegis-prompter/tree/366e7340103ba500a887eb60d479c15cd146757f/tools)
+produced the results below. For current candidates follow the
+[offline translation screen](translation-screen.md).
 
 Each invocation warms Whisper turbo and probes the live neural gate on silence.
 MKLDNN is disabled to avoid a CPU primitive error on this host. The control and

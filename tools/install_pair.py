@@ -100,7 +100,7 @@ def install(home, spec):
         return
     target = spec.path(home)
     if target.exists():
-        spec.verify(home)
+        spec.verify(home, full=True, upgrade=True)
         return
     target.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=target.parent) as work:

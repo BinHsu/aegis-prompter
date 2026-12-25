@@ -16,7 +16,7 @@ def tool(name):
 
 
 def test_swap_reports_mib(monkeypatch):
-    bench = tool("bench_asr_backends")
+    bench = tool("screen_speech")
     for raw, expected in (("3.00G", 3072), ("512K", 0.5), ("0.00M", 0)):
         monkeypatch.setattr(bench.subprocess, "check_output",
                             lambda *a, **kw: f"total = 5G used = {raw} free = 2G")

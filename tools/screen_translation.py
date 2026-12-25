@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from screen_speech import ResourceMonitor, command
 from fetch_screen_model import HOME, SOURCES
-from bench_translation import prompt
+from local_subtitles import prompt
 
 
 def fixtures(convert):

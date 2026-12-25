@@ -11,8 +11,7 @@ import threading
 import time
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "tools"))
-from bench_asr_backends import swap
+sys.path[:0] = [str(ROOT / "tools"), str(ROOT / "src")]
 from fetch_screen_model import HOME
 from prepare_asr_candidate import CANDIDATES
 
@@ -21,6 +20,12 @@ CONVERTED = {"S2": "cohere", "S7": "large", "S8": "small"}
 
 def command(*args):
     return subprocess.check_output(args, text=True, timeout=20)
+
+
+def swap():
+    value = command("sysctl", "-n", "vm.swapusage")
+    number, unit = re.search(r'used =\s*([\d.]+)([KMG])', value).groups()
+    return float(number) * {'K': 1/1024, 'M': 1, 'G': 1024}[unit]
 
 
 def peak_bytes():

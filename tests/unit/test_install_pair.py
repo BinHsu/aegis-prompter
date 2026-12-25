@@ -79,7 +79,6 @@ def test_apple_preserves_target_and_rejects_glossary(monkeypatch):
 
 
 def test_gguf_uses_screened_prompt_and_cpu_only(monkeypatch):
-    from bench_translation import prompt as screened
     llama = Mock()
     llama.return_value.create_chat_completion.return_value = {"choices": [{"message": {"content": "ok"}}]}
     mod = SimpleNamespace(Llama=llama, llama_supports_gpu_offload=lambda: False)
@@ -89,7 +88,8 @@ def test_gguf_uses_screened_prompt_and_cpu_only(monkeypatch):
     assert engine.translate("source", "zh-CN", [{"source": "x", "target": "y"}]) == "ok"
     row = dict(text="source", target="zh-CN", glossary=[("x", "y")])
     message = llama.return_value.create_chat_completion.call_args.kwargs["messages"][0]
-    assert message["content"] == prompt(row) == screened(row)
+    assert message["content"] == prompt(row)
+    assert "x translates to y" in message["content"]
     engine.close()
     mod.llama_supports_gpu_offload = lambda: True
     with pytest.raises(RuntimeError, match="CPU-only"):
@@ -139,3 +139,62 @@ def test_cpu_loader_requires_exact_source_and_disables_both_forced_switches(tmp_
     assert cpu.cpu_config(source) == source.replace('"ON"', '"OFF"')
     with pytest.raises(ValueError):
         cpu.cpu_config("")
+
+
+def test_fast_load_and_strict_recheck(monkeypatch, tmp_path):
+    import os
+    import local_artifacts
+
+    monkeypatch.delenv("AEGIS_VERIFY_SHA256", raising=False)
+    spec = Artifact("T2", "a"*40, "weights.gguf")
+    folder = spec.path(tmp_path)
+    folder.mkdir(parents=True)
+    weights = folder / spec.filename
+    weights.write_bytes(b"good")
+    receipt = folder / local_artifacts.RECEIPT
+    receipt.write_text(json.dumps(spec.receipt(folder)))
+    original = weights.stat().st_mtime_ns
+    with monkeypatch.context() as patch:
+        patch.setattr(local_artifacts.hashlib, "file_digest", Mock(side_effect=AssertionError))
+        assert spec.verify(tmp_path) == folder
+        extra = folder / "unexpected"
+        extra.touch()
+        with pytest.raises(ValueError, match="changed"):
+            spec.verify(tmp_path)
+        extra.unlink()
+        os.utime(weights, ns=(original, original + 10**9))
+        with pytest.raises(ValueError, match="changed"):
+            spec.verify(tmp_path)
+        weights.write_bytes(b"longer")
+        os.utime(weights, ns=(original, original))
+        with pytest.raises(ValueError, match="changed"):
+            spec.verify(tmp_path)
+    weights.write_bytes(b"evil")
+    os.utime(weights, ns=(original, original))
+    assert spec.verify(tmp_path) == folder
+    with pytest.raises(ValueError, match="changed"):
+        installer.install(tmp_path, spec)
+    monkeypatch.setenv("AEGIS_VERIFY_SHA256", "true")
+    with pytest.raises(ValueError, match="changed"):
+        spec.verify(tmp_path)
+
+
+def test_legacy_receipt_upgrade_requires_matching_hashes(tmp_path):
+    import local_artifacts
+
+    spec = Artifact("S8", "a"*40, "model.safetensors")
+    folder = spec.path(tmp_path)
+    folder.mkdir(parents=True)
+    weights = folder / spec.filename
+    weights.write_bytes(b"good")
+    receipt = folder / local_artifacts.RECEIPT
+    legacy = spec.receipt(folder)
+    del legacy["manifest"]
+    receipt.write_text(json.dumps(legacy))
+    weights.write_bytes(b"evil")
+    with pytest.raises(ValueError, match="changed"):
+        installer.install(tmp_path, spec)
+    assert json.loads(receipt.read_text()) == legacy
+    weights.write_bytes(b"good")
+    installer.install(tmp_path, spec)
+    assert json.loads(receipt.read_text()) == spec.receipt(folder)

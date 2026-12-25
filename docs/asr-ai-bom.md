@@ -57,8 +57,7 @@ For an alternative, follow [local setup](local-pair-setup.md) and install its
 reviewed speech ID. For example, after installing the loader, run
 `.venv/bin/python tools/install_pair.py S2 --storage-root "/path/to/storage"`.
 Set `ASR_OPT_IN` to `true`, choose the speech model, save and restart Streamlit.
-Revert both fields and restart to restore Whisper. A missing or changed
-artifact fails startup. Check the model label in settings and beside live
+Revert both fields and restart to restore Whisper. A missing file or a size or timestamp mismatch fails startup. Check the model label in settings and beside live
 output. UNVERIFIED means the local receipt alone cannot attest upstream
 origin or quantization. This label never enters the source transcript.
 
@@ -84,15 +83,11 @@ python -m pip install pyarrow soundfile scipy opencc-python-reimplemented==0.1.7
 python -m pip install --no-deps mlx-audio==0.6.13
 export HF_HOME="$PWD/.hf_cache-bench" HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_IMPLICIT_TOKEN=1
 python tools/fetch_nonspeech_fixtures.py
-HF_HUB_OFFLINE=1 python tools/bench_asr_backends.py --hf-home "$HF_HOME"
-python tools/prepare_asr_candidate.py small --fetch
-HF_HUB_OFFLINE=1 python tools/bench_asr_backends.py --backend mlx-audio --model "$HF_HOME/Qwen--Qwen3-ASR-0.6B"
 ```
 
-Repeat the last pair separately for large, breeze and cohere using the path printed by
-the converter. Only the explicit prefetch steps need network access. The converter
-is restricted to STT because automatic domain discovery imports unrelated TTS modules.
-The experimental loader takes a local directory only. No app setting enables this path.
+Continue with [Round 1 speech commands](#round-1-speech-commands).
+For the earlier dual-track and non-speech probes, see the historical
+[benchmark at 366e734](https://github.com/BinHsu/aegis-prompter/tree/366e7340103ba500a887eb60d479c15cd146757f/tools).
 
 The [ESC-50 license](https://github.com/karoldvl/ESC-50/blob/33c8ce9eb2cf0b1c2f8bcf322eb349b6be34dbb6/LICENSE)
 identifies the full collection as CC BY-NC 3.0. We use three SHA-256-checked recordings
