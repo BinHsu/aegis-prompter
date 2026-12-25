@@ -9,13 +9,21 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
-## Model screening
+## Local subtitles and speech models — 2026-12-25
 
-S2, S3 and S8 are provisionally available behind opt-in under ADR 0018.
-Apple Translation, Gemma 4 E2B and Hy-MT2 have provisional subtitle entries.
-Keep Whisper as the default while evaluating subtitle pairs. Collect
-combined footprint and turn delays, then repeat finalist pairs on a 16 GB M4
-with an active call.
+All [24 replay rows](docs/pair-results.md) are complete (**V117**). The
+[recommended pairs](docs/local-pair-setup.md) are S8T2 for accuracy, S8T1
+for memory and S3T2 for speed without Chinese-origin models. Their delays
+are paced estimates. S2T2 exceeded the 7 GB limit and is blocked. Whisper
+remains the default. Translation starts off for each meeting.
+
+**Next** — repeat the [video-call check](docs/pair-replay.md) on a 16 GB M4
+and verify both live subtitle directions in the UI. Until then, keep
+the optional models labelled **not yet confirmed on 16 GB** under **R50**
+and ADR 0018. Check mixed turns and script consistency with human listeners.
+
+The December 17 and 15 sections below are historical snapshots. Their
+model availability and pending selection steps predate **V117**.
 
 ## 🌐 Bilingual subtitles, phase 2 — Granite tried on CPU, **not to be shipped** — 2026-12-17
 

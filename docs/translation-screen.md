@@ -12,8 +12,10 @@ or install an app backend.
   Chinese once in the macOS translation language settings. Build the helper
   with the following commands. It checks installed status before creating
   sessions. It will never request a language download.
-- **T2–T7** use a CPU-only build of `llama-cpp-python==0.3.38`. Build with
-  `CMAKE_ARGS="-DGGML_METAL=OFF" python -m pip install --no-binary llama-cpp-python llama-cpp-python==0.3.38`.
+- **T2–T7** use a CPU-only build of `llama-cpp-python==0.3.38`. Run
+  `python tools/install_cpu_loader.py` in the disposable environment. The
+  pinned source forces Metal on, so the installer verifies its SHA-256
+  and disables both forced Metal switches before building.
   T5 additionally requires support for the pinned encoder-decoder GGUF.
   An unavailable format, unsupported architecture or missing decoder is
   a failed row. Never substitute an unrelated model.

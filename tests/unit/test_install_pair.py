@@ -126,3 +126,16 @@ def test_pair_refused_before_any_setup(ids, tmp_path, monkeypatch, capsys):
     assert "7.16 GB" in capsys.readouterr().err
     stage.assert_not_called()
     assert not list(tmp_path.iterdir())
+
+
+def test_cpu_loader_requires_exact_source_and_disables_both_forced_switches(tmp_path):
+    from tools import install_cpu_loader as cpu
+    archive = tmp_path / "fake.tar.gz"
+    archive.write_bytes(b"bad source")
+    with pytest.raises(ValueError, match="checksum"):
+        cpu.prepare(archive)
+    source = ('set(GGML_METAL "ON" CACHE BOOL "enabled" FORCE)\n'
+              'set(GGML_METAL_EMBED_LIBRARY "ON" CACHE BOOL "enabled" FORCE)')
+    assert cpu.cpu_config(source) == source.replace('"ON"', '"OFF"')
+    with pytest.raises(ValueError):
+        cpu.cpu_config("")

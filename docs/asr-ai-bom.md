@@ -26,23 +26,24 @@ They cover the isolated ASR process. Combined call evidence is outstanding.
 | --- | --- | --- | --- | --- |
 | [S2 Cohere Transcribe 2.0](https://huggingface.co/CohereLabs/cohere-transcribe-2.0/tree/e7a14c47621a0b2f905fe22e42f601ac0e218201) | Cohere, Canada, Apache-2.0 | MLX Audio 8-bit | 4,315,794,528 bytes / 0 MiB | not yet confirmed on 16 GB |
 | [S3 Cohere Transcribe 2.0 Nano](https://huggingface.co/CohereLabs/cohere-transcribe-2.0-nano/tree/d99838e261282b5198596c33d7a106ca66230ff0) | Cohere, Canada, Apache-2.0 | upstream safetensors | 2,019,362,520 bytes / 0 MiB | not yet confirmed on 16 GB |
-| [S8 Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0) | Alibaba, **China**, Apache-2.0 | MLX Audio 8-bit | 2,381,613,336 bytes / 0 MiB | not yet confirmed on 16 GB |
+| [S8 Qwen3-ASR 0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B/tree/5eb144179a02acc5e5ba31e748d22b0cf3e303b0) | Alibaba, **China**, Apache-2.0 | MLX Audio 8-bit | 2,382,743,808 bytes / 0 MiB | not yet confirmed on 16 GB |
 
 | ID | Mixed / Chinese / English CER, % | p50 / p95 ms | Load s | Mean CPU / GPU % | Share of 16 GiB |
 | --- | --- | --- | --- | --- | --- |
 | S2 | 11.04 / 5.74 / 7.70 | 110 / 192 | 0.81 | 31.9 / 77.7 | 25.12% |
 | S3 | 19.62 / 9.42 / 8.46 | 45 / 73 | 0.39 | 39.1 / 71.4 | 11.75% |
-| S8 | 8.30 / 5.88 / 9.94 | 105 / 171 | 1.39 | 76.4 / 83.3 | 13.86% |
+| S8 | 8.30 / 5.88 / 9.94 | 107 / 175 | 1.23 | 77.7 / 81.1 | 13.87% |
 
 The raw and script-normalized rates coincided for each row. S2 had the
 lowest mixed CER among the non-China alternatives. S3 was fastest. S8
 gave up 0.56 percentage points of mixed accuracy against S7 (7.74%) to
-reduce footprint from 4.09 to 2.38 GB and median decode from 221 to 105 ms.
+reduce footprint from 4.09 to 2.38 GB and median decode from 221 to 107 ms.
 
 With automatic detection, S2 and S3 omitted language labels on all 80 clips.
 The script fallback yielded 57 Chinese and 23 English labels for S2 and
 56 Chinese and 24 English for S3. S8 returned a one-element list on each
-clip (59 Chinese and 21 English). The adapter unwraps that batch dimension.
+clip (59 Chinese and 21 English). The rerun mapped all 80 to those
+same counts after the adapter unwrapped that batch dimension.
 An ambiguous batch stays unclassified. The subtitle gate still checks the
 script of single-language turns and the backend's mixed-turn capability.
 

@@ -14,10 +14,12 @@ PINS = {
 }
 
 
-def prepare(home):
+def prepare(home, replay_only=False):
     os.environ["HF_HOME"] = str(home)
     from huggingface_hub import hf_hub_download
     for repo, (revision, names) in PINS.items():
+        if replay_only and repo.startswith("mlx-community/"):
+            continue
         for name in names:
             path = Path(hf_hub_download(repo, name, token=False, revision=revision,
                                         repo_type="dataset" if repo.startswith("CAiRE/") else "model"))
@@ -30,7 +32,8 @@ def prepare(home):
     constants.HF_HUB_OFFLINE = True
     import fetch_real_fixtures as speech
     speech.BAKEOFF_CACHE = str(home / "hub")
-    speech.fetch({"mixed": 40, "zh": 20, "en": 20}, 2, 15, 7)
+    if not replay_only:
+        speech.fetch({"mixed": 40, "zh": 20, "en": 20}, 2, 15, 7)
     # Build into the cache first, leaving the tracked reference file untouched.
     import build_conversation_fixture as conversation
     import shutil
@@ -105,9 +108,12 @@ def backgrounds():
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hf-home", type=Path, default=ROOT / ".hf_cache-bench")
-    parser.add_argument("--backgrounds-only", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--backgrounds-only", action="store_true")
+    mode.add_argument("--replay-only", action="store_true", help="Only public conversation and gate")
     args = parser.parse_args()
     if not args.backgrounds_only:
-        prepare(args.hf_home.resolve())
-    backgrounds()
-    environmental(args.hf_home)
+        prepare(args.hf_home.resolve(), args.replay_only)
+    if not args.replay_only:
+        backgrounds()
+        environmental(args.hf_home)

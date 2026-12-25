@@ -134,3 +134,34 @@ def test_fast_cer_agrees_with_original_metric():
     for _ in range(100):
         a, b = text(), text()
         assert pair.cer(a, b) == cer(a, b)
+
+
+@pytest.mark.parametrize("speech,translator", [("S8", "T2"), ("S8", "T1"), ("S3", "T2")])
+def test_replay_reuses_verified_installations_only(tmp_path, monkeypatch, speech, translator):
+    from tools import install_pair
+    import local_artifacts
+    monkeypatch.setattr(local_artifacts, "find_spec", lambda _: True)
+    home = install_pair.model_home(tmp_path)
+    with pytest.raises(ValueError, match="Install both"):
+        pair.installed_pair(tmp_path, speech, translator)
+    for key in (speech, translator):
+        spec = install_pair.lookup(key)
+        folder = spec.path(home)
+        folder.mkdir(parents=True)
+        (folder / spec.filename).write_bytes(b"synthetic")
+        (folder / local_artifacts.RECEIPT).write_text(json.dumps(spec.receipt(folder)))
+    speech_path, translation_path = pair.installed_pair(tmp_path, speech, translator)
+    assert speech_path == install_pair.lookup(speech).path(home)
+    assert translation_path == (folder / spec.filename if translator == "T1" else folder)
+    (folder / spec.filename).write_bytes(b"changed")
+    with pytest.raises(ValueError, match="changed"):
+        pair.installed_pair(tmp_path, speech, translator)
+
+
+def test_replay_refuses_private_or_disqualified_pair(tmp_path):
+    with pytest.raises(ValueError, match="storage root"):
+        pair.installed_pair(tmp_path / "History", "S3", "T2")
+    with pytest.raises(ValueError, match="7.16 GB"):
+        pair.installed_pair(tmp_path, "S2", "T2")
+    with pytest.raises(ValueError, match="no admitted"):
+        pair.installed_pair(tmp_path, "S7", "T2")

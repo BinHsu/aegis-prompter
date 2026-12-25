@@ -110,6 +110,19 @@ def install(home, spec):
         folder.rename(target)
 
 
+def model_home(root):
+    """Resolve only the configured model subtree. Never inspect user settings or recordings."""
+    home = Path(bootstrap.derive_paths(str(root))["models"])
+    forbidden = {"history", "context", "logs", ".env", ".hf_cache-bench"}
+    if not home.is_absolute() or forbidden.intersection(part.casefold() for part in home.parts):
+        raise ValueError("Use a dedicated app storage root")
+    resolved = home.resolve()
+    if (forbidden.intersection(part.casefold() for part in resolved.parts)
+            or resolved.parent.parent != home.parent.parent.resolve()):
+        raise ValueError("Unexpected app model location")
+    return resolved
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("ids", nargs="+", help="One speech and/or one translation ID")
@@ -121,9 +134,7 @@ def main():
         reason = translation.BLOCKED_PAIRS.get(tuple(sorted(args.ids)))
         if reason:
             parser.error(reason)
-    home = Path(bootstrap.derive_paths(str(args.storage_root))["models"]).resolve()
-    if set(home.parts) & {"history", "context", "logs", ".env", ".hf_cache-bench"}:
-        parser.error("Use a dedicated app storage root")
+    home = model_home(args.storage_root)
     specs = [lookup(key) for key in args.ids]
     for spec in specs:
         check_source(spec)

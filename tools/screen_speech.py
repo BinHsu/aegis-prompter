@@ -71,7 +71,7 @@ class ResourceMonitor:
         self.worker.join()
 
 
-def decoder(key):
+def decoder(key, *, installed=None):
     if key == "S1":
         from transcriber import resolve_backend
         _, decode = resolve_backend("mlx-community/whisper-large-v3-turbo")
@@ -83,8 +83,8 @@ def decoder(key):
 
     from mlx_audio.stt.utils import load_model
     directory = CANDIDATES[CONVERTED[key]][0].replace("/", "--") if key in CONVERTED else key
-    path = (HOME / directory).resolve(strict=True)
-    if not path.is_relative_to(HOME):
+    path = (installed or HOME / directory).resolve(strict=True)
+    if installed is None and not path.is_relative_to(HOME):
         raise ValueError("Expected a benchmark-local model")
     model = load_model(str(path))
 

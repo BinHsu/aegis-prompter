@@ -254,7 +254,25 @@ def make_decoder(infer, track, normalize):
     return decode
 
 
-def replay(args, wavs, sink, stack, translator):
+def installed_pair(root, speech, translator):
+    """Explicit replay selection checks both app receipts without changing app preferences."""
+    from install_pair import lookup, model_home
+
+    reason = tr.BLOCKED_PAIRS.get((speech, translator))
+    if reason:
+        raise ValueError(reason)
+    home = model_home(root)
+    voice, subtitles = lookup(speech), lookup(translator)
+    if voice is None:
+        raise ValueError("Whisper uses the original benchmark cache. Omit --storage-root.")
+    if not voice.installed(home) or not subtitles.installed(home):
+        raise ValueError("Install both selected models and their loaders first")
+    speech_dir = voice.verify(home)
+    subtitle_dir = subtitles.verify(home)
+    return speech_dir, subtitle_dir / subtitles.filename if translator == "T1" else subtitle_dir
+
+
+def replay(args, wavs, sink, stack, translator, speech_dir=None):
     import transcriber as asr
     import voice_gate
     import torch
@@ -263,7 +281,7 @@ def replay(args, wavs, sink, stack, translator):
     if not voice_gate.is_live():
         raise RuntimeError("Voice gate failed the offline silence test")
     with asr.NPU_LOCK:
-        infer = decoder(args.speech)
+        infer = (decoder(args.speech, installed=speech_dir) if speech_dir else decoder(args.speech))
 
     tracks = []
     for wav in wavs:
@@ -347,11 +365,14 @@ def run(args):
     chip = command("sysctl", "-n", "machdep.cpu.brand_string").strip()
     ram = int(command("sysctl", "-n", "hw.memsize"))
     before = command("memory_pressure", "-Q").strip()
+    speech_dir = subtitle_path = None
+    if args.storage_root is not None:
+        speech_dir, subtitle_path = installed_pair(args.storage_root, args.speech, args.translator)
     sink = Sink()
     with ExitStack() as stack, ResourceMonitor() as monitor:
         start = time.monotonic()
-        translator = load(args.translator, stack)
-        tracks = replay(args, wavs, sink, stack, translator)
+        translator = load(args.translator, stack, installed=subtitle_path)
+        tracks = replay(args, wavs, sink, stack, translator, speech_dir)
         load_s = time.monotonic() - start
         seconds = feed(tracks, wavs, args.seconds, args.accelerated, args.paced)
         sink.drain()
@@ -374,6 +395,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("speech", choices=[f"S{i}" for i in range(1, 10)])
     parser.add_argument("translator", choices=[f"T{i}" for i in range(1, 9)])
+    parser.add_argument("--storage-root", type=Path,
+                        help="Use reviewed app installs for the selected pair, offline")
     parser.add_argument("--target", choices=("zh-CN", "en"))
     parser.add_argument("--wav", type=Path, help="Public mono 16 kHz WAV under fixtures/asr")
     parser.add_argument("--seconds", type=float, default=600)

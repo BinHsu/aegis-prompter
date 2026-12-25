@@ -1,18 +1,30 @@
 # Repeat the pair test on a 16 GB M4
 
-Prepare the public [ASCEND fixtures and speech weights](asr-ai-bom.md#round-1-speech-commands)
-and the [local translator](translation-screen.md) in the same disposable environment.
-Keep both selected candidates in `.hf_cache-bench`. Bring up a video call and a
-browser on the 16 GB M4. Do not use call audio as input. The test never opens
-an input device and takes no settings from the app.
-
-From the repository root, replace the two example IDs with the pair under test.
+Install your chosen pair using [local setup](local-pair-setup.md).
+Before the call, prepare the public ASCEND audio and voice gate once.
+These commands do not fetch the speech or translation models again.
 
 ```sh
-python tools/replay_pair.py S2 T1
+.venv/bin/python -m pip install pyarrow==26.0.1 soundfile==0.14.0 opencc-python-reimplemented==0.1.7
+.venv/bin/python tools/fetch_nonspeech_fixtures.py --replay-only
 ```
 
-This example is a test selection, not a recommendation. The command runs the
+Close the app to avoid loading it twice. Keep a video call and a browser
+open during the test. From the project folder run **one** matching command
+with the same storage root used during installation.
+
+```sh
+.venv/bin/python tools/replay_pair.py S8 T2 --storage-root "/path/to/storage"
+.venv/bin/python tools/replay_pair.py S8 T1 --storage-root "/path/to/storage"
+.venv/bin/python tools/replay_pair.py S3 T2 --storage-root "/path/to/storage"
+```
+
+The tool verifies the installed files against their local receipts.
+It reads no app settings and opens no call audio or microphones.
+Without `--storage-root`, the separate [benchmark cache](asr-ai-bom.md#round-1-speech-commands)
+is used instead. This includes the Whisper baseline.
+
+The command runs the
 first 600 seconds of public ASCEND tracks A and B together in real time, once
 for Simplified Chinese and once for English. Each target starts in a fresh
 process. The video call must remain active throughout. Record the machine,

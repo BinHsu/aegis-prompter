@@ -14,6 +14,8 @@ def inventory(folder):
     """Hash installed outputs, including converted weights and tokenizer metadata."""
     files = {}
     for path in sorted(folder.rglob("*")):
+        if path.name.casefold() in ("history", "context", "logs", ".env"):
+            raise ValueError("Unexpected private entry in model installation")
         if path.is_symlink():
             raise ValueError("Unexpected link in model installation")
         if path.is_dir() or path == folder / RECEIPT:

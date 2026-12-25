@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**106 Python files.**
+**107 Python files.**
 
 ## `src/`
 
@@ -227,12 +227,12 @@ The knowledge index, in Qdrant. One API for the local collection and a remote on
   - `close()`
   - `analyze_dialogue()`
 
-### `src/local_artifacts.py` — 83 lines
+### `src/local_artifacts.py` — 85 lines
 
 Explicit app installs only. A benchmark cache cannot confer admission or opt-in.
 
 - `inventory()` (L13)
-- `class Artifact` (L29)
+- `class Artifact` (L31)
   - `path()`
   - `receipt()`
   - `installed()`
@@ -740,7 +740,7 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
 
-### `tests/unit/test_install_pair.py` — 128 lines
+### `tests/unit/test_install_pair.py` — 141 lines
 
 Pinned app installation and local adapter tests with synthetic files only.
 
@@ -752,6 +752,7 @@ Pinned app installation and local adapter tests with synthetic files only.
 - `test_gguf_uses_screened_prompt_and_cpu_only()` (L81)
 - `test_translator_pins_and_disclosures_match_installer()` (L99)
 - `test_pair_refused_before_any_setup()` (L119)
+- `test_cpu_loader_requires_exact_source_and_disables_both_forced_switches()` (L131)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1024,7 +1025,7 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
-### `tests/unit/test_replay_pair.py` — 136 lines
+### `tests/unit/test_replay_pair.py` — 167 lines
 
 Pair replay tests over synthetic frames and stub engines. No native models or devices.
 
@@ -1034,6 +1035,8 @@ Pair replay tests over synthetic frames and stub engines. No native models or de
 - `test_pacer_skips_only_idle_remainder_and_preserves_overlapping_arrivals()` (L100)
 - `test_boundary_matches_silence_and_duration_limits()` (L118)
 - `test_fast_cer_agrees_with_original_metric()` (L128)
+- `test_replay_reuses_verified_installations_only()` (L140)
+- `test_replay_refuses_private_or_disqualified_pair()` (L161)
 
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
@@ -1438,13 +1441,13 @@ What does a text-side filter remove, and what does it destroy? Scored on already
 - `make_filters()` (L116)
 - `main()` (L144)
 
-### `tools/fetch_nonspeech_fixtures.py` — 113 lines
+### `tools/fetch_nonspeech_fixtures.py` — 119 lines
 
 Prepare pinned ASCEND speech and quiet backgrounds. No network during evaluation.
 
 - `prepare()` (L17)
-- `environmental()` (L56)
-- `backgrounds()` (L79)
+- `environmental()` (L59)
+- `backgrounds()` (L82)
 
 ### `tools/fetch_real_fixtures.py` — 135 lines
 
@@ -1518,7 +1521,15 @@ Populate a Hugging Face cache entry with curl, because Python cannot reach the H
 
 - `curl()` (L34)
 
-### `tools/install_pair.py` — 136 lines
+### `tools/install_cpu_loader.py` — 62 lines
+
+Build the optional pinned CPU-only GGUF loader in the active app virtual environment.
+
+- `cpu_config()` (L15)
+- `prepare()` (L25)
+- `main()` (L37)
+
+### `tools/install_pair.py` — 147 lines
 
 Prepare reviewed app models under the operator's chosen storage root, without selecting them.
 
@@ -1527,7 +1538,8 @@ Prepare reviewed app models under the operator's chosen storage root, without se
 - `whisper()` (L63)
 - `stage()` (L78)
 - `install()` (L97)
-- `main()` (L113)
+- `model_home()` (L113)
+- `main()` (L126)
 
 ### `tools/measure_asr_latency.py` — 258 lines
 
@@ -1707,7 +1719,7 @@ Re-listen to any audio or video file, not only a session this application retain
 - `parse_args()` (L176)
 - `main()` (L202)
 
-### `tools/replay_pair.py` — 391 lines
+### `tools/replay_pair.py` — 414 lines
 
 Replay a public WAV through one offline speech and subtitle pair on macOS.
 
@@ -1733,10 +1745,11 @@ Replay a public WAV through one offline speech and subtitle pair on macOS.
 - `busy()` (L188)
 - `feed()` (L198)
 - `make_decoder()` (L244)
-- `replay()` (L257)
-- `cer()` (L290)
-- `summarize()` (L316)
-- `run()` (L342)
+- `installed_pair()` (L257)
+- `replay()` (L275)
+- `cer()` (L308)
+- `summarize()` (L334)
+- `run()` (L360)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 

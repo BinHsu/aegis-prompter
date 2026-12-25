@@ -5,11 +5,17 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- Fixed cold startup after Archive Re-listen. Running Archive first no longer
+  prevents the initial model download. Inference remains offline.
 - Blocked S2 with T2 after the pair exceeded 7 GB. A blocked subtitle
   selection leaves transcription available. Reset also clears the speech
   picker and restores the default.
 
 ### Added
+- Published [24 paced replay results](docs/pair-results.md) and
+  [pair setup instructions](docs/local-pair-setup.md). The replay tool
+  can reuse verified installed models. A live call on a 16 GB M4 remains
+  untested.
 - Added opt-in installed Apple Translation, Gemma 4 E2B and Hy-MT2 subtitle engines.
   All stay off until selected for a meeting. Apple uses local language
   packs with no glossary. See the translation bill of materials.
@@ -19,7 +25,6 @@ All notable changes to this project are documented in this file.
   the subtitle gate.
 - Added speech and translation selectors, a Simplified Chinese subtitle target,
   meeting meaning checks and language detection from text when ASR omits the code.
-- Isolated cold startup downloads after Archive Re-listen so inference remains offline.
 - Added a local ASR backend interface, restart-bound opt-in and model provenance
   labels in settings and live output. Whisper remains the default.
 - Routed mixed Mandarin and English subtitle turns to backends that explicitly

@@ -33,8 +33,8 @@ def fixtures(convert):
 
 class Apple:
     """One native helper with two installed sessions serving the entire run."""
-    def __init__(self, stack):
-        self.process = subprocess.Popen([str(HOME / "apple_translation")], stdin=subprocess.PIPE,
+    def __init__(self, stack, helper=None):
+        self.process = subprocess.Popen([str(helper or HOME / "apple_translation")], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True, encoding="utf8")
         stack.callback(self.close)
         if self.read().get("status") != "ready":
@@ -108,14 +108,14 @@ def seq2seq(model, row):
     return model.detokenize(output).decode("utf8", errors="replace")
 
 
-def load(key, stack):
+def load(key, stack, *, installed=None):
     if key == "T1":
-        return Apple(stack)
-    folder = HOME / key
-    if key == "T6" and not folder.exists():
+        return Apple(stack, installed)
+    folder = installed or HOME / key
+    if key == "T6" and installed is None and not folder.exists():
         folder = HOME / "Hy-MT2-1.8B-GGUF"
     path = (folder / SOURCES[key][2]).resolve(strict=True)
-    if not path.is_relative_to(HOME):
+    if not path.is_relative_to(installed or HOME):
         raise ValueError("Expected a benchmark-local artifact")
     if key == "T8":
         from mlx_lm import generate, load as load_mlx
