@@ -98,7 +98,7 @@ a turn the rule says to skip.
    glossary in its instruction, and produce Traditional Chinese on request, at a
    quality that is a gist (`R9`). No such model has been named, read or timed
    here. A dedicated translation model that takes no instruction cannot carry the
-   glossary and is not a v1 candidate.
+   glossary. See the Apple Translation exception in gate 3.
 
 ## Shape
 
@@ -119,7 +119,7 @@ or not it takes `NPU_LOCK`.
 
 ## Language gate
 
-The target is the session key `TARGET_LANGUAGE`, with two values: `zh-TW` and
+The target is the session key `TARGET_LANGUAGE`, with three values: `zh-TW`, `zh-CN` and
 `en`. Default `zh-TW`, because `R10` is the Taiwan context. It is set on the
 pre-flight panel, committed at Start, held on `GlobalState` for that session, and
 read-only until Stop. It is not a `.env` key: it is absent from
@@ -129,7 +129,7 @@ Whisper never emits `zh-TW`. For single-script turns, the match table is:
 
 | Target | Already that language | Anything else the gate trusts |
 |---|---|---|
-| `zh-TW` | `zh` | `en` is the only code v1 will translate |
+| `zh-TW` or `zh-CN` | `zh` | `en` is the only code v1 will translate |
 | `en` | `en` | `zh` is the only code v1 will translate |
 
 `yue` matches neither row.
@@ -364,7 +364,12 @@ timed, and each of these is a gate, not a preference:
 2. **Provenance.** It clears `R50` the way `0012` did, for the weights and for
    the CPU loader package, which is a new dependency and goes through the
    supply-chain audit before anything runs.
-3. **Glossary support.** It takes a system instruction, so the glossary pairs can
+3. **Glossary support.** Apple Translation is eligible without glossary
+   support because its installed-language API accepts no instructions. Label it
+   "no glossary" and hide the glossary editor when selected. The operator
+   downloads language packs separately. Inference uses installed languages only.
+
+   For other candidates the backend takes a system instruction, so the glossary pairs can
    ride in it. A dedicated translation model that takes no instruction cannot
    carry the glossary and fails this gate. The check is behavioural: with a pair
    whose source is in the turn the output uses the target, and with a pair whose

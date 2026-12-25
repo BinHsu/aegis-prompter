@@ -27,6 +27,8 @@ pre-flight panel hides the switch and names what is missing (**R40**) rather tha
 that cannot work. A backend is anything satisfying `TranslatorBackend`; the worker and the gate are
 tested against fakes.
 """
+from dataclasses import dataclass
+from typing import Callable
 import collections
 import datetime
 import json
@@ -44,15 +46,17 @@ ROLE_SPEAKER = "Speaker (You)"
 ROLE_PARTICIPANT = "Participant"
 
 # ---- Target language: the session key `TARGET_LANGUAGE` ----
-# Two values, because Whisper emits one `zh` token and there is no `zh-TW` code (V5). Held for one
+# Whisper emits one `zh` token and there is no `zh-TW` code (V5). Held for one
 # session on `GlobalState.translation`, never in `.env` (`bootstrap.SETTINGS_FIELDS` has no such key
 # and a test asserts it stays that way).
 TARGET_ZH_TW = "zh-TW"
 TARGET_EN = "en"
-TARGETS = (TARGET_ZH_TW, TARGET_EN)
+TARGET_ZH_CN = "zh-CN"
+TARGETS = (TARGET_ZH_TW, TARGET_EN, TARGET_ZH_CN)
 DEFAULT_TARGET = TARGET_ZH_TW
 TARGET_NAMES = {TARGET_ZH_TW: "Traditional Chinese (Taiwan)", TARGET_EN: "English"}
-TARGET_LABELS = {TARGET_ZH_TW: "Traditional Chinese", TARGET_EN: "English"}
+TARGET_NAMES[TARGET_ZH_CN] = "Simplified Chinese (zh-CN, simplified characters only)"
+TARGET_LABELS = {TARGET_ZH_CN: "Simplified Chinese", TARGET_ZH_TW: "Traditional Chinese", TARGET_EN: "English"}
 
 # ---- Turn status. `off` is created by the buffer; the rest are decided here ----
 STATUS_OFF = "off"
@@ -151,7 +155,7 @@ def decide(code, duration_s, text, target, *, supports_mixed=False):
         return STATUS_SKIPPED_UNCERTAIN, script
     if (code == "en") != (script == SCRIPT_LATIN):
         return STATUS_SKIPPED_UNCERTAIN, script
-    if (target == TARGET_ZH_TW and code == "zh") or (target == TARGET_EN and code == "en"):
+    if (target in (TARGET_ZH_TW, TARGET_ZH_CN) and code == "zh") or (target == TARGET_EN and code == "en"):
         return STATUS_SKIPPED_TARGET, script
     return STATUS_PENDING, script
 
@@ -164,13 +168,14 @@ class TranslationSettings:
     Immutable once built. `enabled` defaults to False and nothing reads it from `.env`: the switch
     is fresh every meeting (`docs/decisions/0017`, rule 1).
     """
-    __slots__ = ("enabled", "target_language", "translate_speaker", "glossary")
+    __slots__ = ("enabled", "target_language", "translate_speaker", "glossary", "translator")
 
     def __init__(self, enabled=False, target_language=DEFAULT_TARGET, translate_speaker=False,
-                 glossary=()):
+                 glossary=(), translator=None):
         if target_language not in TARGETS:
             raise ValueError(f"TARGET_LANGUAGE must be one of {TARGETS}, got {target_language!r}")
         pairs = normalize_glossary(glossary)
+        object.__setattr__(self, "translator", translator)
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "target_language", target_language)
         object.__setattr__(self, "translate_speaker", bool(translate_speaker))
@@ -294,15 +299,42 @@ class TranslatorBackend:
         return None
 
 
+@dataclass(frozen=True)
+class LocalTranslator:
+    """Only reviewed local implementations with public AI-BOM entries belong here."""
+    maker: str
+    country: str
+    license: str
+    memory: str
+    install: str
+    installed: Callable[[], bool]
+    load: Callable[[], TranslatorBackend]
+    glossary: bool = True
+
+    def label(self, name):
+        note = "" if self.glossary else " · no glossary"
+        return (f"{name} · {self.maker} ({self.country}) · {self.license} · Memory: "
+                f"{self.memory} · not yet confirmed on 16 GB · UNVERIFIED{note}")
+
+
+LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {}
+
+
 def local_backend_status(settings=None):
-    """No backend is wired. Pre-flight performs no disk access or model imports."""
+    if LOCAL_TRANSLATORS:
+        return True, ""
     return False, ("No local CPU translation model is configured. Translation stays off; capture "
                    "and transcription are unaffected.")
 
 
 def build_local_backend(settings=None):
-    """The local CPU backend, or `None` while none is wired. Callers must handle `None`."""
-    return None
+    """An explicit per-meeting selection is the opt-in. Never substitute a different model."""
+    if not settings or not settings.enabled:
+        return None
+    entry = LOCAL_TRANSLATORS.get(settings.translator)
+    if not entry or not entry.installed() or (settings.glossary and not entry.glossary):
+        return None
+    return entry.load()
 
 
 # ---- The derived bilingual companion: history/Meeting_<id>.bilingual.md ----

@@ -456,7 +456,7 @@ def test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it(a
 
     switch.set_value(True).run()
     target = [s for s in at.selectbox if s.label == "Target language"][0]
-    assert target.options == ["Traditional Chinese", "English"] and target.value == "Traditional Chinese"
+    assert target.options == ["Traditional Chinese", "English", "Simplified Chinese"] and target.value == "Traditional Chinese"
     speaker = [c for c in at.checkbox if "Also translate Speaker" in c.label][0]
     assert speaker.value is False
     assert [t for t in at.text_area if "Glossary" in t.label]
@@ -764,3 +764,28 @@ def test_the_stopped_and_evicted_chips_say_so():
     assert "Not translated — left the live window" in out
     out = _render({**BASE, "translation_status": tr.STATUS_EXCLUDED})
     assert "turn-chip" not in out and "turn-translation" not in out      # an unselected track: no chip
+
+
+def test_menu_requires_explicit_local_choice_and_never_substitutes(app_env, monkeypatch):
+    installed = MagicMock(return_value=False)
+    factory = MagicMock(return_value=FakeBackend())
+    row = tr.LocalTranslator("Example", "China", "MIT", "2 GB", "install example",
+                             installed, factory, glossary=False)
+    monkeypatch.setitem(tr.LOCAL_TRANSLATORS, "example", row)
+    at = _preflight()
+    picker = at.selectbox(key="pf_translator")
+    assert picker.value is None
+    assert all(s in picker.options[1] for s in ("China", "MIT", "2 GB", "no glossary",
+                                               "not yet confirmed on 16 GB"))
+    picker.select_index(1).run()
+    assert any("install example" in code.value for code in at.code)
+    request = tr.TranslationSettings(enabled=True, translator="example")
+    assert tr.build_local_backend(request) is None
+    installed.return_value = True
+    at.run()
+    at.checkbox(key="pf_translate").check().run()
+    assert not at.exception
+    assert not any("Glossary" in box.label for box in at.text_area)
+    assert tr.build_local_backend(tr.TranslationSettings(enabled=True)) is None
+    factory.assert_not_called()
+    assert tr.build_local_backend(request) is factory.return_value

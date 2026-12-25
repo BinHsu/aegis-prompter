@@ -26,7 +26,9 @@ def swap():
 def prompt(row):
     terms = [f"{src} translates to {dst}" for src, dst in row["glossary"]]
     prefix = "Reference the following translations:\n" + "\n".join(terms) + "\n\n" if terms else ""
-    lang = "Traditional Chinese (Taiwan, zh-Hant, traditional characters only)" if row["target"] == "zh-TW" else "English"
+    lang = {"zh-TW": "Traditional Chinese (Taiwan, zh-Hant, traditional characters only)",
+            "zh-CN": "Simplified Chinese (zh-CN, simplified characters only)",
+            "en": "English"}[row["target"]]
     return (prefix + f"Translate every word of the following multilingual text into {lang}. "
             "Only output the translation without explanation:\n\n" + row["text"])
 
@@ -39,6 +41,8 @@ def load(home, candidate):
             path = home / ("opus-mt-" + direction)
             pairs[target] = (MarianTokenizer.from_pretrained(path, local_files_only=True),
                              MarianMTModel.from_pretrained(path, local_files_only=True).eval())
+
+        pairs["zh-CN"] = pairs["zh-TW"]
 
         def translate(row):
             tokenizer, model = pairs[row["target"]]
@@ -122,7 +126,7 @@ def evaluate(rows, translate, guard):
             else:
                 absent += 1
                 inserted += int(dst in answer)
-        if row["target"] == "zh-TW":
+        if row["target"] in ("zh-TW", "zh-CN"):
             for ch in re.findall(r"[\u3400-\u9fff]", answer):
                 traditional += int(variants[0].convert(ch) != ch)
                 simplified += int(variants[1].convert(ch) != ch)

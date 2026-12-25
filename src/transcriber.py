@@ -39,6 +39,23 @@ def _local_model(model_id, entry):
     return load_model(path)
 
 
+def normalize_language(value, text):
+    """Map model-specific labels to gate codes. Preserve unsupported language refusals."""
+    import translation
+
+    label = str(value or "").strip().lower().removeprefix("<|").removesuffix("|>")
+    language = label.replace("_", "-").split("-")[0]
+    if language in ("zh", "zho", "cmn", "chinese", "mandarin"):
+        return "zh"
+    if language in ("en", "eng", "english"):
+        return "en"
+    if label not in ("", "unknown", "und", "auto", "none"):
+        return None
+    script = translation.script_class(text or "")
+    return {translation.SCRIPT_HAN: "zh", translation.SCRIPT_LATIN: "en",
+            translation.SCRIPT_MIXED: "zh"}.get(script)
+
+
 def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
     """Bind a backend after configuration. Prompt bias applies only to Whisper."""
     refusal = model_search.disqualified_reason(model_path, os.getenv("ASR_OPT_IN"))
@@ -54,7 +71,7 @@ def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
     if entry:
         def _local(audio):
             result = _local_model(model_path, entry).generate(audio, language=None)
-            _local.last_language = getattr(result, "language", None)
+            _local.last_language = normalize_language(getattr(result, "language", None), result.text)
             return (result.text or "").strip()
 
         _local.last_language = None
@@ -83,7 +100,7 @@ def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
         # function -- relisten, the measurement tools, the tests -- expects `callable(audio) -> text`.
         # Read by the one inference thread of the owning `Transcriber` right after the call returns,
         # so there is no second reader to race.
-        _whisper.last_language = result.get("language")
+        _whisper.last_language = normalize_language(result.get("language"), result.get("text"))
         return (result.get("text") or "").strip()
 
     _whisper.last_language = None

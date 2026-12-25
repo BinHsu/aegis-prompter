@@ -230,3 +230,62 @@ def replacement_advice():
         "that stops downloading is that re-examination arriving on its own schedule. Judge "
         "provenance first: it disqualifies candidates no measurement would reject."
     )
+
+
+CAPACITY_NOTICE = "not yet confirmed on 16 GB"
+
+
+def speech_label(model_id):
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        memory = entry.measurement
+    elif model_id == FAMILIES[-1]["example"]:
+        memory = "1543.3 MB active after warm-up (V71)"
+    else:
+        memory = "unmeasured"
+    return f"{disclosure(model_id)} · Memory: {memory} · {CAPACITY_NOTICE}"
+
+
+def speech_installation(model_id, home):
+    """Inspect cache markers only. Never freeze HF_HOME by importing the Hub in Configure."""
+    from pathlib import Path
+    import shlex
+
+    reason = disqualified_reason(model_id, "true")
+    if reason:
+        return reason
+    if not home:
+        return "Choose the storage root to check installation."
+    entry = LOCAL_ASR.get(model_id)
+    cache = Path(home) / "hub" / ("models--" + model_id.replace("/", "--"))
+    try:
+        revision = entry.revision if entry else (cache / "refs/main").read_text().strip()
+        if re.fullmatch("[0-9a-f]{40}", revision):
+            folder = cache / "snapshots" / revision
+            if (folder / "config.json").is_file() and any(
+                    file.is_file() for pattern in ("*.safetensors", "*.npz")
+                    for file in folder.glob(pattern)):
+                return "Cached locally (unverified)"
+    except OSError:
+        pass
+    cmd = ["hf", "download", model_id, "--cache-dir", str(Path(home) / "hub")]
+    if entry:
+        cmd.extend(["--revision", entry.revision])
+    return "Not installed. " + shlex.join(cmd)
+
+
+def unsupported_chip():
+    """Report known unsupported Macs. Do not guess a generation on probe failure."""
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        return False
+    try:
+        name = subprocess.check_output(
+            ["sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    generation = re.search(r"Apple M(\d+)", name)
+    return int(generation[1]) < 4 if generation else "Intel" in name

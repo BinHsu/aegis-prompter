@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added speech and translation selectors, a Simplified Chinese subtitle target,
+  meeting meaning checks and language detection from text when ASR omits the code.
+- Isolated cold startup downloads after Archive Re-listen so inference remains offline.
 - Added a local ASR backend interface, restart-bound opt-in and model provenance
   labels in settings and live output. Whisper remains the default.
 - Routed mixed Mandarin and English subtitle turns to backends that explicitly

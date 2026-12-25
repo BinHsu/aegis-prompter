@@ -9,6 +9,13 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## Model screening
+
+The menus, Simplified Chinese target and meeting cases are ready for screening.
+Keep alternatives off until their AI-BOM rows qualify under ADR 0018. Collect
+combined footprint and turn delays, then repeat finalist pairs on a 16 GB M4
+with an active call.
+
 ## 🌐 Bilingual subtitles, phase 2 — Granite tried on CPU, **not to be shipped** — 2026-12-17
 
 The pinned Granite model loaded and streamed on CPU, but one turn reversed the meaning.

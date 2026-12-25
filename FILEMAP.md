@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1543 lines
+### `src/app.py` — 1579 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -57,20 +57,20 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `points_off_machine()` (L344)
 - `render_model_availability()` (L354)
 - `render_configure()` (L398)
-- `render_archive()` (L559)
-- `render_readiness()` (L769)
-- `_input_device_names()` (L811)
-- `_default_input_name()` (L827)
-- `_render_microphone_picker()` (L836)
-- `_advisor_html()` (L951)
-- `_advisor_status_html()` (L987)
-- `_transcript_html()` (L1024)
-- `_translation_html()` (L1069)
-- `render_last_session()` (L1085)
-- `_reset_translation_controls()` (L1123)
-- `_render_translation_controls()` (L1129)
-- `render_preflight()` (L1171)
-- `_running_live_panes()` (L1455)
+- `render_archive()` (L575)
+- `render_readiness()` (L785)
+- `_input_device_names()` (L827)
+- `_default_input_name()` (L843)
+- `_render_microphone_picker()` (L852)
+- `_advisor_html()` (L967)
+- `_advisor_status_html()` (L1003)
+- `_transcript_html()` (L1040)
+- `_translation_html()` (L1085)
+- `render_last_session()` (L1101)
+- `_reset_translation_controls()` (L1139)
+- `_render_translation_controls()` (L1145)
+- `render_preflight()` (L1201)
+- `_running_live_panes()` (L1488)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -227,7 +227,7 @@ The knowledge index, in Qdrant. One API for the local collection and a remote on
   - `close()`
   - `analyze_dialogue()`
 
-### `src/model_search.py` — 232 lines
+### `src/model_search.py` — 291 lines
 
 Whether a configured model still exists, and a prompt for finding a replacement.
 
@@ -239,6 +239,9 @@ Whether a configured model still exists, and a prompt for finding a replacement.
 - `availability()` (L139)
 - `build_search_prompt()` (L182)
 - `replacement_advice()` (L222)
+- `speech_label()` (L238)
+- `speech_installation()` (L249)
+- `unsupported_chip()` (L277)
 
 ### `src/postmeeting.py` — 336 lines
 
@@ -300,13 +303,14 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 596 lines
+### `src/transcriber.py` — 613 lines
 
 - `class ASRBackend` (L25)
 - `_local_model()` (L32)
-- `resolve_backend()` (L42)
-- `release_models()` (L93)
-- `class Transcriber` (L150)
+- `normalize_language()` (L42)
+- `resolve_backend()` (L59)
+- `release_models()` (L110)
+- `class Transcriber` (L167)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -318,28 +322,30 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `start()`
   - `stop()`
 
-### `src/translation.py` — 977 lines
+### `src/translation.py` — 1009 lines
 
 Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
 
-- `_is_han()` (L105)
-- `_is_latin()` (L110)
-- `script_class()` (L114)
-- `decide()` (L131)
-- `class TranslationSettings` (L161)
+- `_is_han()` (L109)
+- `_is_latin()` (L114)
+- `script_class()` (L118)
+- `decide()` (L135)
+- `class TranslationSettings` (L165)
   - `armed_for()`
   - `from_arming()`
-- `normalize_glossary()` (L200)
-- `parse_glossary()` (L221)
-- `arming_from_inputs()` (L243)
-- `build_instruction()` (L256)
-- `class TranslatorBackend` (L279)
+- `normalize_glossary()` (L205)
+- `parse_glossary()` (L226)
+- `arming_from_inputs()` (L248)
+- `build_instruction()` (L261)
+- `class TranslatorBackend` (L284)
   - `translate()`
   - `close()`
-- `local_backend_status()` (L297)
-- `build_local_backend()` (L303)
-- `companion_path()` (L325)
-- `class BilingualCompanion` (L331)
+- `class LocalTranslator` (L303)
+  - `label()`
+- `local_backend_status()` (L323)
+- `build_local_backend()` (L330)
+- `companion_path()` (L357)
+- `class BilingualCompanion` (L363)
   - `create()`
   - `register()`
   - `complete()`
@@ -347,10 +353,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_take()`
   - `_run()`
   - `_render()`
-- `class _Item` (L521)
-- `class _Run` (L536)
+- `class _Item` (L553)
+- `class _Run` (L568)
   - `put()`
-- `class TranslationWorker` (L557)
+- `class TranslationWorker` (L589)
   - `submit()`
   - `pending()`
   - `_write()`
@@ -364,7 +370,7 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_pump_loop()`
   - `_close_backend_once()`
   - `stop()`
-- `class TranslationService` (L875)
+- `class TranslationService` (L907)
   - `companion_error()`
   - `_time_label()`
   - `_terminal()`
@@ -481,7 +487,7 @@ Unit tests for tools/analyze_soak_contention.py (no audio, no devices, no NPU).
 - `test_a_shift_of_exactly_the_span_is_a_no_op()` (L101)
 - `test_median_ratio_withholds_itself_when_a_group_is_too_small()` (L113)
 
-### `tests/unit/test_app_screens.py` — 802 lines
+### `tests/unit/test_app_screens.py` — 807 lines
 
 Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test harness.
 
@@ -490,41 +496,41 @@ Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test h
 - `assert_nothing_heavy_was_imported()` (L82)
 - `test_an_undeterminable_origin_is_treated_as_remote_and_says_so()` (L90)
 - `test_an_unconfigured_local_machine_gets_a_blank_form_not_an_error()` (L104)
-- `test_credentials_render_masked_and_their_dependants_are_disabled()` (L119)
-- `test_saving_is_blocked_until_the_one_required_field_is_filled()` (L139)
-- `test_the_folder_dialog_fills_the_field_it_belongs_to()` (L155)
-- `test_reset_through_the_ui_deletes_the_env_file_and_nothing_else()` (L178)
-- `test_a_configured_machine_reaches_preflight_with_nothing_loaded()` (L203)
-- `test_local_speaker_mode_has_no_start_capture()` (L235)
-- `test_the_retrieval_toggle_cannot_be_armed_without_an_index()` (L255)
-- `_grant_local_origin_only()` (L272)
-- `test_the_generative_row_is_hidden_entirely_until_a_host_is_configured()` (L284)
-- `test_arming_the_generative_advisor_warns_that_its_output_is_unverified()` (L300)
-- `test_a_local_llm_host_is_not_warned_about_as_if_it_left_the_machine()` (L325)
-- `test_an_off_machine_llm_host_says_the_transcript_leaves()` (L340)
-- `test_archive_mode_loads_nothing()` (L353)
-- `test_archive_mode_still_exports_the_storage_root()` (L373)
-- `test_an_empty_archive_is_a_state_not_a_blank_page()` (L393)
-- `_archive_with()` (L410)
-- `test_relisten_is_disabled_when_no_audio_was_retained()` (L421)
-- `test_relisten_is_offered_when_the_audio_is_there()` (L438)
-- `test_relisten_survives_an_unmet_precondition_of_speaker_separation()` (L456)
-- `test_speaker_separation_is_off_until_asked_for_even_when_installed()` (L483)
-- `test_speaker_separation_states_its_cost_before_it_is_installed()` (L502)
-- `test_speaker_separation_asks_for_the_token_only_once_it_is_installed()` (L525)
-- `test_the_labels_are_declared_anonymous_before_anything_runs()` (L548)
-- `test_a_remote_device_before_start_gets_a_waiting_state()` (L569)
-- `test_moving_the_storage_root_in_a_live_process_demands_a_restart()` (L587)
-- `_fake_devices()` (L609)
-- `test_the_microphone_dropdown_defaults_to_following_the_system()` (L623)
-- `test_a_stored_microphone_that_is_gone_is_shown_rather_than_dropped()` (L647)
-- `test_the_participant_track_is_not_selectable()` (L668)
-- `test_a_device_appearing_does_not_reset_the_operators_choice()` (L683)
-- `test_a_selected_device_that_goes_away_is_kept_and_flagged()` (L713)
-- `test_the_archive_is_closed_while_the_engine_is_busy()` (L733)
-- `test_the_archive_opens_once_the_engine_has_been_released()` (L753)
-- `test_a_failed_start_can_be_retried_in_place()` (L767)
-- `test_retrying_returns_to_idle_so_the_promise_of_idle_stays_true()` (L788)
+- `test_credentials_render_masked_and_their_dependants_are_disabled()` (L123)
+- `test_saving_is_blocked_until_the_one_required_field_is_filled()` (L143)
+- `test_the_folder_dialog_fills_the_field_it_belongs_to()` (L159)
+- `test_reset_through_the_ui_deletes_the_env_file_and_nothing_else()` (L182)
+- `test_a_configured_machine_reaches_preflight_with_nothing_loaded()` (L207)
+- `test_local_speaker_mode_has_no_start_capture()` (L239)
+- `test_the_retrieval_toggle_cannot_be_armed_without_an_index()` (L259)
+- `_grant_local_origin_only()` (L276)
+- `test_the_generative_row_is_hidden_entirely_until_a_host_is_configured()` (L288)
+- `test_arming_the_generative_advisor_warns_that_its_output_is_unverified()` (L304)
+- `test_a_local_llm_host_is_not_warned_about_as_if_it_left_the_machine()` (L329)
+- `test_an_off_machine_llm_host_says_the_transcript_leaves()` (L344)
+- `test_archive_mode_loads_nothing()` (L357)
+- `test_archive_mode_still_exports_the_storage_root()` (L377)
+- `test_an_empty_archive_is_a_state_not_a_blank_page()` (L397)
+- `_archive_with()` (L414)
+- `test_relisten_is_disabled_when_no_audio_was_retained()` (L425)
+- `test_relisten_is_offered_when_the_audio_is_there()` (L442)
+- `test_relisten_survives_an_unmet_precondition_of_speaker_separation()` (L460)
+- `test_speaker_separation_is_off_until_asked_for_even_when_installed()` (L487)
+- `test_speaker_separation_states_its_cost_before_it_is_installed()` (L506)
+- `test_speaker_separation_asks_for_the_token_only_once_it_is_installed()` (L529)
+- `test_the_labels_are_declared_anonymous_before_anything_runs()` (L552)
+- `test_a_remote_device_before_start_gets_a_waiting_state()` (L573)
+- `test_moving_the_storage_root_in_a_live_process_demands_a_restart()` (L591)
+- `_fake_devices()` (L613)
+- `test_the_microphone_dropdown_defaults_to_following_the_system()` (L627)
+- `test_a_stored_microphone_that_is_gone_is_shown_rather_than_dropped()` (L651)
+- `test_the_participant_track_is_not_selectable()` (L672)
+- `test_a_device_appearing_does_not_reset_the_operators_choice()` (L688)
+- `test_a_selected_device_that_goes_away_is_kept_and_flagged()` (L718)
+- `test_the_archive_is_closed_while_the_engine_is_busy()` (L738)
+- `test_the_archive_opens_once_the_engine_has_been_released()` (L758)
+- `test_a_failed_start_can_be_retried_in_place()` (L772)
+- `test_retrying_returns_to_idle_so_the_promise_of_idle_stays_true()` (L793)
 
 ### `tests/unit/test_asr_eval.py` — 78 lines
 
@@ -537,7 +543,7 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
-### `tests/unit/test_asr_registry.py` — 138 lines
+### `tests/unit/test_asr_registry.py` — 177 lines
 
 Local ASR admission, restart, loader and disclosure contracts.
 
@@ -547,6 +553,9 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_default_still_uses_whisper()` (L78)
 - `test_local_model_never_enters_download_queue()` (L89)
 - `test_archive_before_cold_start()` (L103)
+- `test_local_language_adapter()` (L148)
+- `test_speech_menu_installation()` (L159)
+- `test_chip_requirement()` (L173)
 
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
@@ -1035,7 +1044,7 @@ WAV feed path for V52 lab inject (no mic device required).
 - `test_realtime_pacing_absorbs_per_frame_work_instead_of_adding_it()` (L106)
 - `test_falling_far_behind_resyncs_and_says_so_rather_than_sprinting()` (L121)
 
-### `tests/unit/test_translation.py` — 1514 lines
+### `tests/unit/test_translation.py` — 1526 lines
 
 Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/bilingual-subtitles-v1.md`).
 
@@ -1143,8 +1152,9 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_eval_fixtures_follow_the_gate()` (L1461)
 - `test_capable_backend_gets_one_whole_mixed_turn()` (L1478)
 - `test_mixed_turns_fail_closed()` (L1506)
+- `test_simplified_target_gate_instruction_and_companion()` (L1517)
 
-### `tests/unit/test_translation_wiring.py` — 766 lines
+### `tests/unit/test_translation_wiring.py` — 791 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1201,6 +1211,7 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L709)
 - `test_a_turn_open_at_stop_is_settled_in_the_file()` (L737)
 - `test_the_stopped_and_evicted_chips_say_so()` (L760)
+- `test_menu_requires_explicit_local_choice_and_never_substitutes()` (L769)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 
@@ -1277,20 +1288,20 @@ One fresh process per offline ASR evaluation. No audio hardware.
 - `smoke()` (L31)
 - `run()` (L59)
 
-### `tools/bench_translation.py` — 256 lines
+### `tools/bench_translation.py` — 260 lines
 
 Run one offline subtitle candidate per process against public, authored turns.
 
 - `swap()` (L20)
 - `prompt()` (L26)
-- `load()` (L34)
-- `percentile()` (L82)
-- `evaluate()` (L87)
-- `class Timing` (L137)
+- `load()` (L36)
+- `percentile()` (L86)
+- `evaluate()` (L91)
+- `class Timing` (L141)
   - `emit()`
-- `replay()` (L151)
-- `run()` (L189)
-- `measure()` (L216)
+- `replay()` (L155)
+- `run()` (L193)
+- `measure()` (L220)
 
 ### `tools/build_conversation_fixture.py` — 226 lines
 

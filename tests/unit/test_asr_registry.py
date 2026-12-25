@@ -136,3 +136,42 @@ def snapshot_download(repo, ignore_patterns):
     assert (tmp_path / "downloaded").read_text() == model
     assert constants.HF_HUB_OFFLINE and os.environ["HF_HUB_OFFLINE"] == "1"
     assert all(call.kwargs["local_files_only"] for call in cold.call_args_list)
+
+
+@pytest.mark.parametrize("language,text,expected", [
+    ("en_US", "hello", "en"), ("Chinese", "\u4f60\u597d", "zh"),
+    ("zh-Hans-CN", "\u4f60\u597d", "zh"), ("<|en|>", "hello", "en"),
+    (None, "hello", "en"), ("", "\u4f60\u597d", "zh"),
+    (None, "hello \u4f60\u597d", "zh"), (None, "42", None),
+    ("yue", "\u4f60\u597d", None), ("fr", "bonjour", None),
+])
+def test_local_language_adapter(stack, monkeypatch, language, text, expected):
+    monkeypatch.setenv("ASR_OPT_IN", "true")
+    model = Mock()
+    model.generate.return_value = SimpleNamespace(language=language, text=text)
+    monkeypatch.setattr(stack, "_local_model", lambda *_: model)
+    _, transcribe = stack.resolve_backend(MODEL)
+    with stack.NPU_LOCK:
+        assert transcribe([0.0]) == text
+    assert transcribe.last_language == expected
+
+
+def test_speech_menu_installation(stack, tmp_path):
+    assert ROW.measurement in catalog.speech_label(MODEL)
+    assert catalog.CAPACITY_NOTICE in catalog.speech_label(MODEL)
+    command = catalog.speech_installation(MODEL, tmp_path)
+    assert "Not installed" in command and "--revision " + ROW.revision in command
+    snapshot = tmp_path / "hub/models--example--speech-local/snapshots" / ROW.revision
+    snapshot.mkdir(parents=True)
+    (snapshot / "config.json").touch()
+    (snapshot / "model.safetensors").touch()
+    assert "Cached" in catalog.speech_installation(MODEL, tmp_path)
+
+
+@pytest.mark.parametrize("name,unsupported", [("Apple M3 Max", True), ("Apple M4", False),
+                                              ("Apple M5 Pro", False), ("Intel", True)])
+def test_chip_requirement(monkeypatch, name, unsupported):
+    import subprocess
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: name)
+    assert catalog.unsupported_chip() is unsupported
