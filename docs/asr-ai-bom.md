@@ -98,3 +98,38 @@ Cohere auto-detection worked with language=None. Its low latency and English err
 warrant a separate review. Neither the short English clips nor the three background
 segments establish long-monologue or meeting performance. Raw scoring counts script
 differences as errors. No candidate has been promoted.
+
+## Round 1 speech commands
+
+Use the disposable environment and pinned ASCEND preparation in **Reproduction**
+above. Finish one row before fetching the next. Read and accept the upstream
+NVIDIA licence before preparing S4. Use the anonymous fetcher only for approved
+weights. For each row run the preparation once, then the offline command in a
+fresh process. Keep only finalists and the baseline after scoring.
+
+| ID | Preparation after the fixtures | Offline screen |
+| --- | --- | --- |
+| S1 | Whisper ships with fixture preparation | `python tools/screen_speech.py S1` |
+| S2 | `python tools/prepare_asr_candidate.py cohere --fetch` | `python tools/screen_speech.py S2` |
+| S3 | `python tools/fetch_screen_model.py S3` | `python tools/screen_speech.py S3` |
+| S4 | `python tools/fetch_screen_model.py S4` | `python tools/screen_speech.py S4` |
+| S5 | `python tools/fetch_screen_model.py S5` | `python tools/screen_speech.py S5` |
+| S6 | Install both languages in macOS | `python tools/screen_speech.py S6` |
+| S7 | `python tools/prepare_asr_candidate.py large --fetch` | `python tools/screen_speech.py S7` |
+| S8 | `python tools/prepare_asr_candidate.py small --fetch` | `python tools/screen_speech.py S8` |
+| S9 | `python tools/fetch_screen_model.py S9` | `python tools/screen_speech.py S9` |
+
+S6 only probes installed locales. Missing assets block that row, and even with
+both languages installed the single-locale interface still needs a strategy for
+mixed turns. No recognition score is inferred from the locale list.
+
+Each successful JSON row reports mean per-clip CER before and after OpenCC
+Traditional-to-Simplified conversion on both sides, load including one second
+of silence for warm-up, and p50/p95 decode times in seconds. Language counts
+show the native label for MLX Audio or adapter label for Whisper, then normalized
+labels and skips for the targets expected to need translation. Inspect skips
+even if CER is low. CPU is process CPU percent (100 per core), GPU is system
+device utilization sampled twice per second or null when unavailable, swap is
+system change in MiB, peak is process peak physical footprint in bytes and
+share16 is its percentage of 16 GiB. This single-process test cannot establish
+combined app and helper memory on a live call.

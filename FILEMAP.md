@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**93 Python files.**
+**96 Python files.**
 
 ## `src/`
 
@@ -979,6 +979,15 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
+### `tests/unit/test_screen_speech.py` — 55 lines
+
+Exercise benchmark contracts without external services, weights or audio hardware.
+
+- `test_probe_refuses_missing_english()` (L12)
+- `test_resource_units_and_peak()` (L17)
+- `test_pinned_fetch_checks_existing_bytes_and_revision()` (L31)
+- `test_fetch_refuses_cache_escape()` (L49)
+
 ### `tests/unit/test_soak_capture_dwell.py` — 90 lines
 
 Unit tests for the queue-dwell report in tools/soak_capture.py (no audio, no devices).
@@ -1366,6 +1375,14 @@ Build speech fixtures from a public corpus instead of macOS TTS.
 - `fetch()` (L68)
 - `main()` (L116)
 
+### `tools/fetch_screen_model.py` — 103 lines
+
+Fetch a single pinned public benchmark artifact. No app configuration or model code.
+
+- `destination()` (L51)
+- `verify()` (L60)
+- `fetch()` (L70)
+
 ### `tools/fetch_translation_models.py` — 52 lines
 
 Anonymous benchmark-only downloads. No model code or operator settings.
@@ -1615,6 +1632,19 @@ Score ASR candidates against real recorded speech with published ground truth.
 - `load_refs()` (L59)
 - `score()` (L71)
 - `main()` (L106)
+
+### `tools/screen_speech.py` — 161 lines
+
+One offline ASR screen per fresh process, using 80 published ASCEND clips.
+
+- `command()` (L22)
+- `peak_bytes()` (L26)
+- `class ResourceMonitor` (L34)
+  - `sample()`
+  - `finish()`
+- `decoder()` (L74)
+- `screen()` (L97)
+- `speech_probe()` (L144)
 
 ### `tools/soak_capture.py` — 527 lines
 
