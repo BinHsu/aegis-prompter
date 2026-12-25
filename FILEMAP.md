@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**92 Python files.**
+**93 Python files.**
 
 ## `src/`
 
@@ -743,6 +743,12 @@ Unit tests for tools/measure_overlap_turns.py (tmp_path only).
 - `test_early_break_does_not_miss_a_later_overlapping_window()` (L129)
 - `test_zero_length_window_never_contends()` (L144)
 - `test_stats_reports_n_median_p95_max()` (L154)
+
+### `tests/unit/test_meeting_turns.py` — 30 lines
+
+Validate authored benchmark references and both directions of the meeting set.
+
+- `test_meeting_turns()` (L8)
 
 ### `tests/unit/test_microphone_selection.py` — 155 lines
 
