@@ -7,20 +7,21 @@ needs a live call test on that machine.
 
 1. Install the app using [the Mac setup instructions](../README.md). In
    **Configure**, choose a storage root and save. Keep that folder path.
-2. Use only IDs listed in the app's reviewed model registry. In the app's
+2. Use a [speech ID](asr-ai-bom.md) and a [translator ID](translation-ai-bom.md). In the app's
    Python environment install the optional loader required by that pair.
    MLX Audio uses the [speech environment](asr-ai-bom.md#reproduction).
    GGUF uses the [CPU-only loader](translation-screen.md). Apple Translation
    needs the macOS developer tools at setup, macOS 26 or later and downloaded
    English and Simplified Chinese languages. Download Traditional Chinese as
    well for that target. Apple Translation has no glossary.
-3. In Terminal, from the project folder, substitute the two reviewed IDs and
-   the storage root in the command below. The installer also accepts one ID
+3. In Terminal, from the project folder, replace the example S2 and T1 IDs and
+   the storage root in the command below. T2 (Google, USA) and T6 (Tencent, China)
+   support a glossary. The installer also accepts one ID
    to add a single component. A missing registry entry stops setup before
    downloads. A benchmark result cannot enable an app model.
 
    ```sh
-   .venv/bin/python tools/install_pair.py SPEECH_ID TRANSLATION_ID --storage-root "/path/to/storage"
+   .venv/bin/python tools/install_pair.py S2 T1 --storage-root "/path/to/storage"
    ```
 
 4. In **Configure**, set **Enable reviewed local ASR alternatives** to
@@ -44,3 +45,18 @@ deletions, links and changed bytes. This detects changes since setup. A local
 receipt cannot independently attest upstream provenance or quantization,
 so the UI retains **UNVERIFIED**. The operator's existing Whisper cache uses
 its standard layout. Installation never changes opt-in or meeting settings.
+
+## What the controls look like
+
+These screenshots show the app's isolated renderers with public meeting
+fixtures. The running views replay Apple Translation output. They do not
+demonstrate live capture or 16 GB performance.
+
+- [Speech menu in Configure](screenshots/speech-menu.png)
+- [Translation menu before Start](screenshots/translation-menu.png)
+- [Simplified Chinese subtitles](screenshots/running-zh-CN.png)
+- [English subtitles](screenshots/running-en.png)
+
+Check the source above each subtitle. In the Simplified Chinese replay,
+fixture 5 uses “review” for a scheduled review meeting. Apple renders it
+as “comment” (评论). The original sentence stays visible for comparison.

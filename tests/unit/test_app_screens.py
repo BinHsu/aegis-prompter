@@ -681,7 +681,7 @@ def test_the_participant_track_is_not_selectable(app_env, monkeypatch):
     at.run()
 
     assert [s.key for s in at.selectbox] == ["pf_mic", "pf_translator"]
-    assert at.selectbox(key="pf_translator").disabled
+    assert at.selectbox(key="pf_translator").value is None
     assert not at.exception
 
 

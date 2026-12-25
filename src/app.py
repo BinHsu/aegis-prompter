@@ -434,7 +434,7 @@ def render_configure(values):
             selected = st.selectbox(
                 "Speech model", choices + [custom], key="cfg_speech",
                 index=choices.index(current) if current in choices else len(choices),
-                format_func=lambda key: custom if key == custom else model_search.speech_label(key),
+                format_func=lambda key: custom if key == custom else model_search.speech_option(key),
                 help=field.help,
             )
             if selected == custom:
@@ -1161,18 +1161,23 @@ def _render_translation_controls():
     if not available:
         st.caption(f"Off. {notice}")
         return None
-    if entries and selected is None:
+    if selected is None:
         return None
     entry = entries.get(selected)
-    if entry and not entry.installed():
+    if entry is None:
+        return None
+    if not entry.installed():
         st.caption("Not installed or missing a loader. Translation stays off.")
         install = entry.install
         if entry.artifact:
             import shlex
-            install = shlex.join(["python", "tools/install_pair.py", entry.artifact.key,
+            install = shlex.join([".venv/bin/python", "tools/install_pair.py", entry.artifact.key,
                                   "--storage-root", settings.get("STORAGE_ROOT", "")])
         st.code(install, language="text")
         return None
+    if entry.artifact and entry.artifact.key == "T1":
+        st.caption("Download English and Simplified Chinese in macOS before Start. "
+                   "Traditional Chinese also needs its own language pack. No glossary.")
     on = st.checkbox("Translate this meeting", value=False, key="pf_translate")
     st.caption("Optional and off every meeting. Adds a machine-translated second line under "
                "each turn; the transcript itself is never changed. A separate bilingual copy, "

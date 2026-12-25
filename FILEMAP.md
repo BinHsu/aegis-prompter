@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1584 lines
+### `src/app.py` — 1589 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -69,8 +69,8 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `render_last_session()` (L1101)
 - `_reset_translation_controls()` (L1139)
 - `_render_translation_controls()` (L1145)
-- `render_preflight()` (L1206)
-- `_running_live_panes()` (L1493)
+- `render_preflight()` (L1211)
+- `_running_live_panes()` (L1498)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -252,7 +252,7 @@ Optional offline subtitle engines. No model or package imports during preflight.
   - `translate()`
   - `close()`
 
-### `src/model_search.py` — 321 lines
+### `src/model_search.py` — 333 lines
 
 Whether a configured model still exists, and a prompt for finding a replacement.
 
@@ -265,9 +265,10 @@ Whether a configured model still exists, and a prompt for finding a replacement.
 - `availability()` (L163)
 - `build_search_prompt()` (L206)
 - `replacement_advice()` (L246)
-- `speech_label()` (L262)
-- `speech_installation()` (L273)
-- `unsupported_chip()` (L307)
+- `speech_option()` (L262)
+- `speech_label()` (L274)
+- `speech_installation()` (L285)
+- `unsupported_chip()` (L319)
 
 ### `src/postmeeting.py` — 336 lines
 
@@ -348,30 +349,31 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `start()`
   - `stop()`
 
-### `src/translation.py` — 1010 lines
+### `src/translation.py` — 1032 lines
 
 Optional bilingual subtitles, phase 1: a derived, display-only second line under a turn.
 
-- `_is_han()` (L109)
-- `_is_latin()` (L114)
-- `script_class()` (L118)
-- `decide()` (L135)
-- `class TranslationSettings` (L165)
+- `_is_han()` (L112)
+- `_is_latin()` (L117)
+- `script_class()` (L121)
+- `decide()` (L138)
+- `class TranslationSettings` (L168)
   - `armed_for()`
   - `from_arming()`
-- `normalize_glossary()` (L205)
-- `parse_glossary()` (L226)
-- `arming_from_inputs()` (L248)
-- `build_instruction()` (L261)
-- `class TranslatorBackend` (L284)
+- `normalize_glossary()` (L208)
+- `parse_glossary()` (L229)
+- `arming_from_inputs()` (L251)
+- `build_instruction()` (L264)
+- `class TranslatorBackend` (L287)
   - `translate()`
   - `close()`
-- `class LocalTranslator` (L303)
+- `class LocalTranslator` (L306)
   - `label()`
-- `local_backend_status()` (L324)
-- `build_local_backend()` (L331)
-- `companion_path()` (L358)
-- `class BilingualCompanion` (L364)
+- `_reviewed_translator()` (L324)
+- `local_backend_status()` (L346)
+- `build_local_backend()` (L353)
+- `companion_path()` (L380)
+- `class BilingualCompanion` (L386)
   - `create()`
   - `register()`
   - `complete()`
@@ -379,10 +381,10 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_take()`
   - `_run()`
   - `_render()`
-- `class _Item` (L554)
-- `class _Run` (L569)
+- `class _Item` (L576)
+- `class _Run` (L591)
   - `put()`
-- `class TranslationWorker` (L590)
+- `class TranslationWorker` (L612)
   - `submit()`
   - `pending()`
   - `_write()`
@@ -396,7 +398,7 @@ Optional bilingual subtitles, phase 1: a derived, display-only second line under
   - `_pump_loop()`
   - `_close_backend_once()`
   - `stop()`
-- `class TranslationService` (L908)
+- `class TranslationService` (L930)
   - `companion_error()`
   - `_time_label()`
   - `_terminal()`
@@ -569,7 +571,7 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
-### `tests/unit/test_asr_registry.py` — 218 lines
+### `tests/unit/test_asr_registry.py` — 233 lines
 
 Local ASR admission, restart, loader and disclosure contracts.
 
@@ -583,6 +585,7 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_speech_menu_installation()` (L161)
 - `test_chip_requirement()` (L175)
 - `test_reviewed_speech_only_loads_from_verified_opt_in()` (L187)
+- `test_compact_speech_options_keep_capacity_and_provenance()` (L221)
 
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
@@ -735,7 +738,7 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
 
-### `tests/unit/test_install_pair.py` — 96 lines
+### `tests/unit/test_install_pair.py` — 115 lines
 
 Pinned app installation and local adapter tests with synthetic files only.
 
@@ -745,6 +748,7 @@ Pinned app installation and local adapter tests with synthetic files only.
 - `test_pinned_speech_requires_opt_in_and_matches_revision()` (L54)
 - `test_apple_preserves_target_and_rejects_glossary()` (L67)
 - `test_gguf_uses_screened_prompt_and_cpu_only()` (L81)
+- `test_translator_pins_and_disclosures_match_installer()` (L99)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1111,7 +1115,7 @@ WAV feed path for V52 lab inject (no mic device required).
 - `test_realtime_pacing_absorbs_per_frame_work_instead_of_adding_it()` (L106)
 - `test_falling_far_behind_resyncs_and_says_so_rather_than_sprinting()` (L121)
 
-### `tests/unit/test_translation.py` — 1526 lines
+### `tests/unit/test_translation.py` — 1527 lines
 
 Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/bilingual-subtitles-v1.md`).
 
@@ -1139,89 +1143,89 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_participant_is_default_and_speaker_needs_its_own_switch()` (L220)
 - `test_the_session_key_is_not_a_dotenv_setting()` (L228)
 - `test_there_is_no_external_translation_code_or_key_in_v1()` (L237)
-- `test_no_local_backend_is_wired_and_the_panel_is_told_why()` (L245)
-- `test_glossary_parsing_reports_bad_lines_and_keeps_good_ones()` (L253)
-- `test_glossary_is_capped_at_fifty_pairs()` (L260)
-- `test_the_glossary_goes_into_the_instruction_as_json_and_nowhere_else()` (L272)
-- `test_turn_ids_restart_each_session_and_empty_text_adds_nothing()` (L285)
-- `test_a_new_turn_starts_off_with_the_translation_fields_empty()` (L294)
-- `test_a_new_session_on_a_reused_buffer_cannot_be_hit_by_the_old_sessions_turn_ids()` (L302)
-- `test_the_session_check_is_per_entry_not_just_per_buffer()` (L327)
-- `test_clear_keeps_the_counter_so_a_late_result_cannot_land_on_a_newer_turn()` (L339)
-- `test_set_translation_refuses_an_evicted_turn_and_a_wrong_session()` (L357)
-- `test_set_translation_touches_no_file()` (L367)
-- `_normalise()` (L381)
-- `test_meeting_file_and_formatted_dialogue_are_identical_with_translation_filled()` (L386)
-- `test_streaming_updates_carry_the_whole_text_so_far_and_end_in_done()` (L408)
-- `test_partial_text_is_visible_mid_stream_and_not_trimmed_until_done()` (L423)
-- `test_a_non_streaming_backend_is_exactly_one_update_then_done()` (L447)
-- `test_empty_deltas_are_ignored_and_an_all_empty_translation_is_an_error()` (L459)
-- `test_a_backend_exception_is_an_error_status_with_no_exception_text_anywhere()` (L473)
-- `test_a_non_string_delta_is_an_error()` (L490)
-- `test_a_runaway_translation_is_capped()` (L499)
-- `test_an_error_never_constructs_or_calls_a_second_backend()` (L515)
-- `_stalling()` (L529)
-- `test_first_token_deadline_fires_on_a_next_that_never_returns()` (L538)
-- `test_idle_deadline_fires_after_a_delta_and_clears_the_partial()` (L556)
-- `test_empty_deltas_do_not_reset_the_first_token_deadline()` (L573)
-- `test_total_deadline_fires_even_when_every_gap_is_short()` (L595)
-- `test_a_delayed_eof_is_judged_by_the_idle_deadline()` (L612)
-- `test_a_stuck_backend_costs_one_pump_thread_not_one_per_turn()` (L627)
-- `test_the_pump_recovers_when_the_stuck_call_finally_returns()` (L655)
-- `test_stop_discards_the_queue_and_nothing_writes_afterwards()` (L684)
-- `test_backend_close_is_never_concurrent_with_an_active_call()` (L702)
-- `test_an_idle_worker_closes_its_backend_exactly_once_on_stop()` (L718)
-- `test_a_late_result_from_a_previous_session_is_discarded_and_the_stream_closed()` (L730)
-- `test_a_turn_that_ages_out_mid_stream_stops_the_stream_and_writes_nothing_elsewhere()` (L756)
-- `_filled()` (L778)
-- `test_a_new_participant_turn_evicts_the_oldest_queued_speaker_turn()` (L789)
-- `test_a_new_participant_turn_with_no_speaker_queued_evicts_the_oldest()` (L799)
-- `test_a_new_speaker_turn_never_evicts_a_participant_turn()` (L808)
-- `test_a_new_speaker_turn_evicts_the_oldest_queued_speaker_turn()` (L817)
-- `test_the_queue_depth_is_four_and_the_in_flight_turn_is_not_in_it()` (L826)
-- `test_submit_never_blocks_the_caller_even_with_a_wedged_backend()` (L846)
-- `make_service()` (L864)
-- `test_the_service_records_language_and_script_and_queues_only_pending_turns()` (L873)
-- `test_an_unarmed_role_is_recorded_as_excluded_and_never_queued()` (L898)
-- `test_a_turn_id_of_none_is_ignored()` (L913)
-- `test_logs_carry_ids_statuses_and_timings_and_nothing_else()` (L921)
-- `test_the_module_loads_no_model_package()` (L963)
-- `test_a_plain_string_return_is_one_delta_not_one_per_character()` (L972)
-- `test_a_flood_of_empty_deltas_is_not_forwarded_and_cannot_grow_the_queue()` (L989)
-- `test_the_results_queue_is_bounded_and_a_cancelled_run_does_not_pin_the_pump()` (L1019)
-- `test_a_non_empty_flood_ends_when_the_supervisor_gives_up()` (L1035)
-- `test_started_is_taken_before_the_pump_can_stamp_a_delta()` (L1061)
-- `_close_every_companion()` (L1087)
-- `companion_for()` (L1102)
-- `read()` (L1109)
-- `test_companion_path_sits_beside_the_canonical_file()` (L1114)
-- `test_the_header_names_the_provenance_the_target_and_the_track_scope()` (L1119)
-- `test_create_never_overwrites_an_existing_file()` (L1134)
-- `test_a_finished_turn_is_on_disk_before_anything_else_happens()` (L1142)
-- `test_entries_are_in_arrival_order_and_a_finished_turn_waits_behind_an_open_one()` (L1155)
-- `test_every_status_has_an_english_note_and_a_source_line()` (L1169)
-- `test_source_is_verbatim_and_a_multiline_translation_stays_quoted()` (L1190)
-- `test_complete_is_first_wins_and_unknown_turns_are_ignored()` (L1201)
-- `test_close_settles_open_turns_as_stopped_and_refuses_later_writes()` (L1213)
-- `test_a_write_failure_is_contained_generic_and_does_not_raise()` (L1227)
-- `svc_with_companion()` (L1252)
-- `test_the_companion_lists_every_turn_of_both_tracks_with_a_status_each()` (L1261)
-- `test_a_turn_still_open_at_stop_gets_stopped_in_the_file_and_on_screen()` (L1284)
-- `test_a_turn_that_leaves_the_window_mid_translation_is_recorded_as_evicted()` (L1310)
-- `test_a_failed_translation_is_recorded_without_breaking_the_rest()` (L1336)
-- `stalled_disk()` (L1350)
-- `test_callers_never_wait_on_a_stalled_disk()` (L1366)
-- `test_the_asr_side_call_on_turn_does_not_touch_the_disk_or_wait_for_it()` (L1384)
-- `test_completion_is_durable_before_stop_not_only_at_stop()` (L1407)
-- `test_written_turns_release_their_text()` (L1417)
-- `test_stop_waits_a_bounded_time_for_a_stalled_disk_and_then_abandons_the_rest()` (L1428)
-- `test_the_listing_filter_excludes_only_the_bilingual_copy()` (L1450)
-- `test_eval_fixtures_follow_the_gate()` (L1461)
-- `test_capable_backend_gets_one_whole_mixed_turn()` (L1478)
-- `test_mixed_turns_fail_closed()` (L1506)
-- `test_simplified_target_gate_instruction_and_companion()` (L1517)
+- `test_empty_registry_explains_unavailable_backend()` (L245)
+- `test_glossary_parsing_reports_bad_lines_and_keeps_good_ones()` (L254)
+- `test_glossary_is_capped_at_fifty_pairs()` (L261)
+- `test_the_glossary_goes_into_the_instruction_as_json_and_nowhere_else()` (L273)
+- `test_turn_ids_restart_each_session_and_empty_text_adds_nothing()` (L286)
+- `test_a_new_turn_starts_off_with_the_translation_fields_empty()` (L295)
+- `test_a_new_session_on_a_reused_buffer_cannot_be_hit_by_the_old_sessions_turn_ids()` (L303)
+- `test_the_session_check_is_per_entry_not_just_per_buffer()` (L328)
+- `test_clear_keeps_the_counter_so_a_late_result_cannot_land_on_a_newer_turn()` (L340)
+- `test_set_translation_refuses_an_evicted_turn_and_a_wrong_session()` (L358)
+- `test_set_translation_touches_no_file()` (L368)
+- `_normalise()` (L382)
+- `test_meeting_file_and_formatted_dialogue_are_identical_with_translation_filled()` (L387)
+- `test_streaming_updates_carry_the_whole_text_so_far_and_end_in_done()` (L409)
+- `test_partial_text_is_visible_mid_stream_and_not_trimmed_until_done()` (L424)
+- `test_a_non_streaming_backend_is_exactly_one_update_then_done()` (L448)
+- `test_empty_deltas_are_ignored_and_an_all_empty_translation_is_an_error()` (L460)
+- `test_a_backend_exception_is_an_error_status_with_no_exception_text_anywhere()` (L474)
+- `test_a_non_string_delta_is_an_error()` (L491)
+- `test_a_runaway_translation_is_capped()` (L500)
+- `test_an_error_never_constructs_or_calls_a_second_backend()` (L516)
+- `_stalling()` (L530)
+- `test_first_token_deadline_fires_on_a_next_that_never_returns()` (L539)
+- `test_idle_deadline_fires_after_a_delta_and_clears_the_partial()` (L557)
+- `test_empty_deltas_do_not_reset_the_first_token_deadline()` (L574)
+- `test_total_deadline_fires_even_when_every_gap_is_short()` (L596)
+- `test_a_delayed_eof_is_judged_by_the_idle_deadline()` (L613)
+- `test_a_stuck_backend_costs_one_pump_thread_not_one_per_turn()` (L628)
+- `test_the_pump_recovers_when_the_stuck_call_finally_returns()` (L656)
+- `test_stop_discards_the_queue_and_nothing_writes_afterwards()` (L685)
+- `test_backend_close_is_never_concurrent_with_an_active_call()` (L703)
+- `test_an_idle_worker_closes_its_backend_exactly_once_on_stop()` (L719)
+- `test_a_late_result_from_a_previous_session_is_discarded_and_the_stream_closed()` (L731)
+- `test_a_turn_that_ages_out_mid_stream_stops_the_stream_and_writes_nothing_elsewhere()` (L757)
+- `_filled()` (L779)
+- `test_a_new_participant_turn_evicts_the_oldest_queued_speaker_turn()` (L790)
+- `test_a_new_participant_turn_with_no_speaker_queued_evicts_the_oldest()` (L800)
+- `test_a_new_speaker_turn_never_evicts_a_participant_turn()` (L809)
+- `test_a_new_speaker_turn_evicts_the_oldest_queued_speaker_turn()` (L818)
+- `test_the_queue_depth_is_four_and_the_in_flight_turn_is_not_in_it()` (L827)
+- `test_submit_never_blocks_the_caller_even_with_a_wedged_backend()` (L847)
+- `make_service()` (L865)
+- `test_the_service_records_language_and_script_and_queues_only_pending_turns()` (L874)
+- `test_an_unarmed_role_is_recorded_as_excluded_and_never_queued()` (L899)
+- `test_a_turn_id_of_none_is_ignored()` (L914)
+- `test_logs_carry_ids_statuses_and_timings_and_nothing_else()` (L922)
+- `test_the_module_loads_no_model_package()` (L964)
+- `test_a_plain_string_return_is_one_delta_not_one_per_character()` (L973)
+- `test_a_flood_of_empty_deltas_is_not_forwarded_and_cannot_grow_the_queue()` (L990)
+- `test_the_results_queue_is_bounded_and_a_cancelled_run_does_not_pin_the_pump()` (L1020)
+- `test_a_non_empty_flood_ends_when_the_supervisor_gives_up()` (L1036)
+- `test_started_is_taken_before_the_pump_can_stamp_a_delta()` (L1062)
+- `_close_every_companion()` (L1088)
+- `companion_for()` (L1103)
+- `read()` (L1110)
+- `test_companion_path_sits_beside_the_canonical_file()` (L1115)
+- `test_the_header_names_the_provenance_the_target_and_the_track_scope()` (L1120)
+- `test_create_never_overwrites_an_existing_file()` (L1135)
+- `test_a_finished_turn_is_on_disk_before_anything_else_happens()` (L1143)
+- `test_entries_are_in_arrival_order_and_a_finished_turn_waits_behind_an_open_one()` (L1156)
+- `test_every_status_has_an_english_note_and_a_source_line()` (L1170)
+- `test_source_is_verbatim_and_a_multiline_translation_stays_quoted()` (L1191)
+- `test_complete_is_first_wins_and_unknown_turns_are_ignored()` (L1202)
+- `test_close_settles_open_turns_as_stopped_and_refuses_later_writes()` (L1214)
+- `test_a_write_failure_is_contained_generic_and_does_not_raise()` (L1228)
+- `svc_with_companion()` (L1253)
+- `test_the_companion_lists_every_turn_of_both_tracks_with_a_status_each()` (L1262)
+- `test_a_turn_still_open_at_stop_gets_stopped_in_the_file_and_on_screen()` (L1285)
+- `test_a_turn_that_leaves_the_window_mid_translation_is_recorded_as_evicted()` (L1311)
+- `test_a_failed_translation_is_recorded_without_breaking_the_rest()` (L1337)
+- `stalled_disk()` (L1351)
+- `test_callers_never_wait_on_a_stalled_disk()` (L1367)
+- `test_the_asr_side_call_on_turn_does_not_touch_the_disk_or_wait_for_it()` (L1385)
+- `test_completion_is_durable_before_stop_not_only_at_stop()` (L1408)
+- `test_written_turns_release_their_text()` (L1418)
+- `test_stop_waits_a_bounded_time_for_a_stalled_disk_and_then_abandons_the_rest()` (L1429)
+- `test_the_listing_filter_excludes_only_the_bilingual_copy()` (L1451)
+- `test_eval_fixtures_follow_the_gate()` (L1462)
+- `test_capable_backend_gets_one_whole_mixed_turn()` (L1479)
+- `test_mixed_turns_fail_closed()` (L1507)
+- `test_simplified_target_gate_instruction_and_companion()` (L1518)
 
-### `tests/unit/test_translation_wiring.py` — 791 lines
+### `tests/unit/test_translation_wiring.py` — 827 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1255,30 +1259,32 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_a_cleanup_failure_does_not_replace_the_original_exception()` (L378)
 - `app_env()` (L407)
 - `_preflight()` (L431)
-- `test_with_no_local_model_the_panel_says_so_and_offers_no_switch()` (L438)
-- `test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it()` (L448)
-- `test_a_bad_glossary_line_is_reported_and_start_is_still_available()` (L471)
-- `test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv()` (L480)
-- `test_arming_from_inputs_is_off_unless_the_switch_is_on()` (L500)
-- `_render()` (L511)
-- `test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line()` (L540)
-- `test_each_status_has_its_own_english_chip_and_no_translation_block()` (L554)
-- `test_off_and_already_target_render_exactly_the_single_verbatim_track()` (L560)
-- `test_an_error_chip_may_carry_the_short_reason_escaped()` (L567)
-- `_history()` (L580)
-- `_drive_one_session()` (L584)
-- `_canonical()` (L600)
-- `test_translation_off_creates_no_bilingual_file()` (L608)
-- `test_a_request_without_a_backend_creates_no_bilingual_file()` (L613)
-- `test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical()` (L620)
-- `test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn()` (L650)
-- `test_the_post_meeting_prompt_is_still_source_only()` (L665)
-- `test_reset_leaves_the_bilingual_copy_alone()` (L676)
-- `test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session()` (L692)
-- `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L709)
-- `test_a_turn_open_at_stop_is_settled_in_the_file()` (L737)
-- `test_the_stopped_and_evicted_chips_say_so()` (L760)
-- `test_menu_requires_explicit_local_choice_and_never_substitutes()` (L769)
+- `_choose_installed_translator()` (L438)
+- `test_with_no_local_model_the_panel_says_so_and_offers_no_switch()` (L449)
+- `test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it()` (L460)
+- `test_a_bad_glossary_line_is_reported_and_start_is_still_available()` (L482)
+- `test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv()` (L490)
+- `test_arming_from_inputs_is_off_unless_the_switch_is_on()` (L509)
+- `_render()` (L520)
+- `test_a_translated_turn_shows_the_source_then_a_labelled_escaped_second_line()` (L549)
+- `test_each_status_has_its_own_english_chip_and_no_translation_block()` (L563)
+- `test_off_and_already_target_render_exactly_the_single_verbatim_track()` (L569)
+- `test_an_error_chip_may_carry_the_short_reason_escaped()` (L576)
+- `_history()` (L589)
+- `_drive_one_session()` (L593)
+- `_canonical()` (L609)
+- `test_translation_off_creates_no_bilingual_file()` (L617)
+- `test_a_request_without_a_backend_creates_no_bilingual_file()` (L622)
+- `test_an_enabled_session_writes_the_copy_and_leaves_the_canonical_file_byte_identical()` (L629)
+- `test_logs_never_contain_a_translation_or_the_source_of_a_translated_turn()` (L659)
+- `test_the_post_meeting_prompt_is_still_source_only()` (L674)
+- `test_reset_leaves_the_bilingual_copy_alone()` (L685)
+- `test_a_copy_that_cannot_be_created_costs_the_copy_not_the_session()` (L701)
+- `test_a_copy_that_fails_mid_meeting_never_touches_transcription()` (L718)
+- `test_a_turn_open_at_stop_is_settled_in_the_file()` (L746)
+- `test_the_stopped_and_evicted_chips_say_so()` (L769)
+- `test_menu_requires_explicit_local_choice_and_never_substitutes()` (L778)
+- `test_selected_apple_install_appears_without_a_glossary()` (L803)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 

@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Added opt-in installed Apple Translation, Gemma 4 E2B and Hy-MT2 subtitle engines.
+  All stay off until selected for a meeting. Apple uses local language
+  packs with no glossary. See the translation bill of materials.
 - Added explicit, inventory-checked speech installation for Cohere Transcribe
   2.0, its Nano variant and Qwen3-ASR 0.6B. All three require opt-in and
   await 16 GB confirmation. Qwen's single-item language labels now reach

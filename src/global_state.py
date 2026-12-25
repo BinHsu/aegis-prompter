@@ -110,7 +110,7 @@ class GlobalState:
         # outside one: the choice is made on the pre-flight panel, committed at Start, read-only
         # until Stop, and never persisted -- off is what a fresh process, a new Start and every
         # Stop all return to. `translation_backend_factory` is a seam so the tests inject a fake;
-        # production uses `translation.build_local_backend`, which returns `None` until a model has
+        # production uses `translation.build_local_backend`, which returns `None` unless a model has
         # been chosen and authorized.
         self.translation = None
         self.translation_service = None
@@ -347,9 +347,9 @@ class GlobalState:
         """Arm the optional translation track for this session. Caller holds `_state_lock`.
 
         **Cannot fail Start.** A session that did not ask for translation gets no thread and no
-        backend. One that asked but has no backend to run it -- none is wired yet, or it failed to
+        backend. One that asked but has no backend to run it -- missing assets or failure to
         build -- continues as plain transcription and says why in `translation_notice`, which the
-        running view shows (R39). Nothing falls back to anything else: there is no second backend.
+        running view shows (R39). A failed selection never starts another backend.
         """
         self.translation = None
         self.translation_service = None

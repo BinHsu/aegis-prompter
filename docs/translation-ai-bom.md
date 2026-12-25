@@ -1,10 +1,51 @@
-# Offline translation screening
+# Local translation bill of materials
 
-No candidate is approved. [ADR 0018](decisions/0018-swappable-model-provenance-and-opt-in.md)
-requires measurements on a 16 GB Apple Silicon host before admission. This host has
-48 GiB. All weights stayed in a separate, disposable benchmark cache. The app has
-no new download path, settings, default model or transcript metadata. Experimental
-results below are UNVERIFIED for the deployment hardware.
+These provisional entries require an explicit choice each meeting and
+**Translate this meeting**. The default is Off. Installation alone never
+enables translation. All output is labelled **Machine translation — unverified**.
+Follow [local pair setup](local-pair-setup.md) and [ADR 0018](decisions/0018-swappable-model-provenance-and-opt-in.md).
+
+| ID and source | Maker, country, licence | Acquisition and format | Peak footprint on 48 GiB / swap change | Status |
+| --- | --- | --- | --- | --- |
+| [T1 Apple Translation](https://developer.apple.com/documentation/translation/translationsession) | Apple, USA, macOS licence | Built into macOS 26 or newer. OS-managed language assets, version and quantization undisclosed. No Hub token. Install English and Simplified Chinese once, plus Traditional Chinese for that target. | 33,096,856 bytes / 0 MiB, including 6,111,808 bytes for the helper, excluding OS services | not yet confirmed on 16 GB |
+| [T2 Gemma 4 E2B](https://huggingface.co/google/gemma-4-E2B-it-qat-q4_0-gguf/tree/675cff42a74c774d6cb76f76d8eacb49b48c9b93) | Google, USA, Apache-2.0 | Public, ungated, no token. Google QAT Q4_0 GGUF, `gemma-4-E2B_q4_0-it.gguf`. Preserve applicable licence and notices if redistributed. | 1,678,299,336 bytes / 0 MiB | not yet confirmed on 16 GB |
+| [T6 Hy-MT2 1.8B](https://huggingface.co/tencent/Hy-MT2-1.8B-GGUF/tree/6c541cd9ceb0f6ae60efb2c29fb597a498203db1) | Tencent, **China**, Apache-2.0 | Public, ungated, no token. Publisher Q4_K_M GGUF, `Hy-MT2-1.8B-Q4_K_M.gguf`. Preserve applicable licence and notices if redistributed. | 1,121,863,912 bytes / 0 MiB | not yet confirmed on 16 GB |
+
+## Implementation and verification
+
+- T1 compiles the [Swift helper](../tools/apple_translation.swift), source
+  SHA-256 `8012f98bf10cc3487a5e76b7185d7f03b4d908c026088c8357daaba7e0ec4515`.
+  The installed-source API checks language availability before use. The
+  helper never asks the OS to download languages. It takes no glossary.
+  Language assets follow the host OS and cannot be pinned independently.
+- GGUF entries load only the installed file with the CPU-only
+  [llama-cpp-python 0.3.38](https://pypi.org/project/llama-cpp-python/0.3.38/)
+  loader and the same instruction as the [screen](../tools/bench_translation.py).
+  Both adapters check local file inventories at load. No backend accepts an
+  endpoint or substitutes another model. No weights ship with Aegis.
+- The [offline screen](translation-screen.md) used the 40 authored meeting
+  turns and five glossary turns on an M4 Pro with 48 GiB. The meaning
+  column records review of the outputs. Glossary matches count occurrences
+  and are scored separately. Delays include complete output for all 45 turns.
+  CPU measures the driver and GPU is system-wide. Host services and a
+  concurrent video call are outside this screen.
+
+| ID | Meaning preserved | Glossary hits | Load s | p50 / p95 ms | CPU / GPU % | Share of 16 GiB |
+| --- | --- | --- | --- | --- | --- | --- |
+| T1 | 35/40 | unsupported | 0.36 | 240 / 317 | 0.33 / 10.57 | 0.19% |
+| T2 | 37/40 | 5/5 | 0.50 | 194 / 401 | 603.38 / 5.17 | 9.77% |
+| T6 | 37/40 | 5/5 | 0.93 | 165 / 273 | 681.90 / 4.25 | 6.53% |
+
+T6 matched T2 on reviewed meaning and glossary hits while reducing the
+peak footprint by 0.56 GB and median completion time by 29 ms. The menu
+shows its China origin and requires explicit selection every meeting.
+
+## Historical V116 screen
+
+These earlier experiments predated provisional admission. The legacy
+measurements below cover 26 turns. The current driver also includes the
+40 meeting turns, so the old result counts apply only to the earlier set.
+See the current entries above for admission status and pinned artifacts.
 
 | Source | Origin and terms | Artifact and runtime | Decision |
 |---|---|---|---|
@@ -13,7 +54,7 @@ results below are UNVERIFIED for the deployment hardware.
 | [OPUS EN-ZH](https://huggingface.co/Helsinki-NLP/opus-mt-en-zh/tree/68e1208cb5c05563fa24b83785b660c65ba7b047), [ZH-EN](https://huggingface.co/Helsinki-NLP/opus-mt-zh-en/tree/badebd2bdd4cdfde141a969df82a0f2c4e3b1dfe) | Helsinki-NLP, Finland, Apache-2.0 and CC BY 4.0 respectively, public | SFconvertbot safetensors revisions, [Transformers](https://github.com/huggingface/transformers) Marian CPU, unquantized, greedy | Single-source baseline. PyTorch rejected the legacy binaries under weights-only loading. No glossary interface. |
 | [TranslateGemma](https://huggingface.co/google/translategemma-4b-it/tree/10042cb0e6e7fdce748996a71dc3dc432a4e0c89) | Google, USA, Gemma terms and gated access | GATED/SKIPPED. Anonymous config request returned HTTP 401. No verified terms acceptance or authorized gated access. | No weights downloaded or measurements |
 
-## Reproduce
+### Historical procedure
 
 Use the app's isolated Python 3.12 environment with pyarrow, soundfile, opencc-python-reimplemented
 0.1.7, sentencepiece, sacremoses, Transformers 5.27.1, MLX LM 0.32.2 and the CPU-only
@@ -46,7 +87,7 @@ including lock waits. Stop at a median ratio of 2 or a sampled swap increase of
 4096 MiB. Solo means idle, resident ASR. RSS includes control warm-up and is the
 process high-water mark. MLX peaks reset by arm. OPUS emits one complete string.
 
-## Interpretation
+### Interpretation
 
 Five of 26 turns must be skipped. String checks on the other 21 include nine
 mixed turns. They are diagnostic. The CPU model's valid synonyms for train and
@@ -64,7 +105,7 @@ The MLX version used "Move the meeting from Monday to Wednesday" but mixed one
 Simplified character into a Traditional prohibition. The paired tail latency also
 exceeded 1.9 seconds. TranslateGemma has no measured row.
 
-## Measurements on 48 GiB
+### Measurements on 48 GiB
 
 | Model / mode | TTFT p50/95 ms | Total p50/95 ms | MLX / RSS peak MiB | Swap Δ MiB | ASR p50/95 ms | Paired / control p50/95 |
 |---|---|---|---|---|---|---|

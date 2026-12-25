@@ -12,6 +12,7 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 ## Model screening
 
 S2, S3 and S8 are provisionally available behind opt-in under ADR 0018.
+Apple Translation, Gemma 4 E2B and Hy-MT2 have provisional subtitle entries.
 Keep Whisper as the default while evaluating subtitle pairs. Collect
 combined footprint and turn delays, then repeat finalist pairs on a 16 GB M4
 with an active call.
@@ -22,12 +23,12 @@ The pinned Granite model loaded and streamed on CPU, but one turn reversed the m
 Memory use beside resident Whisper came within 38.31 MiB of the
 swap abort threshold. Measurements and their limits are **V115**.
 
-- The trial adapter and opt-in setting have been withdrawn. No backend is wired.
-- Implement the opt-in configuration and AI-BOM disclosure from `docs/decisions/0018`
-  before admitting any translation model. ASR has a separate [registry](docs/asr-ai-bom.md).
+- The trial Granite adapter and opt-in setting have been withdrawn.
+- Keep the [translation](docs/translation-ai-bom.md) and [speech](docs/asr-ai-bom.md)
+  inventories synchronized with the provisional registry.
 - **V116** screened the Helsinki pair and Hy-MT2 beside active Whisper on a 48 GiB
   host. Review mixed-turn meaning and script consistency before retesting on 16 GB.
-  TranslateGemma remains gated. No backend is admitted.
+  TranslateGemma remains gated.
 - Live audio, a real meeting and translation during a live UI session remain unmeasured.
 
 The phase 1 section below is kept as written on 2026-12-15 and describes the state before the trial.

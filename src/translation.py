@@ -22,10 +22,8 @@ This module is stdlib only on purpose: importing it loads no model, opens no dev
 network (**R24**, **R25**). v1 is **local CPU only** -- there is no external endpoint code and no
 key anywhere in it, by the operator's decision of 2026-12-15.
 
-**No backend ships in this change.** `local_backend_status` reports that honestly, so the
-pre-flight panel hides the switch and names what is missing (**R40**) rather than offering a control
-that cannot work. A backend is anything satisfying `TranslatorBackend`; the worker and the gate are
-tested against fakes.
+The registry holds only provisionally reviewed local engines. Preflight checks the selected
+installation before offering the switch. The app imports no optional model package until Start.
 """
 from dataclasses import dataclass
 from typing import Callable
@@ -38,6 +36,11 @@ import queue
 import re
 import threading
 import time
+
+if __package__:
+    from .local_artifacts import Artifact
+else:
+    from local_artifacts import Artifact
 
 logger = logging.getLogger("Translation")
 
@@ -310,7 +313,7 @@ class LocalTranslator:
     installed: Callable[[], bool]
     load: Callable[[], TranslatorBackend]
     glossary: bool = True
-    artifact: object = None
+    artifact: Artifact | None = None
 
     def label(self, name):
         note = "" if self.glossary else " · no glossary"
@@ -318,7 +321,26 @@ class LocalTranslator:
                 f"{self.memory} · not yet confirmed on 16 GB · UNVERIFIED{note}")
 
 
-LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {}
+def _reviewed_translator(spec, maker, country, license, memory, glossary=True):
+    return LocalTranslator(maker, country, license, memory,
+                           f"python tools/install_pair.py {spec.key} --storage-root PATH",
+                           spec.installed, spec.load, glossary, spec)
+
+
+LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {
+    "T1 Apple Translation": _reviewed_translator(
+        Artifact("T1", "8012f98bf10cc3487a5e76b7185d7f03b4d908c026088c8357daaba7e0ec4515",
+                 "apple_translation"),
+        "Apple", "USA", "macOS", "33 MB driver + helper, OS services excluded", glossary=False),
+    "T2 Gemma 4 E2B Q4_0": _reviewed_translator(
+        Artifact("T2", "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+                 "gemma-4-E2B_q4_0-it.gguf", "llama_cpp"),
+        "Google", "USA", "Apache-2.0", "1.68 GB peak on 48 GiB"),
+    "T6 Hy-MT2 1.8B Q4_K_M": _reviewed_translator(
+        Artifact("T6", "6c541cd9ceb0f6ae60efb2c29fb597a498203db1",
+                 "Hy-MT2-1.8B-Q4_K_M.gguf", "llama_cpp"),
+        "Tencent", "China", "Apache-2.0", "1.12 GB peak on 48 GiB"),
+}
 
 
 def local_backend_status(settings=None):

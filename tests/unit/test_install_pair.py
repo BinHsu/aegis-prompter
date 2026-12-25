@@ -94,3 +94,22 @@ def test_gguf_uses_screened_prompt_and_cpu_only(monkeypatch):
     mod.llama_supports_gpu_offload = lambda: True
     with pytest.raises(RuntimeError, match="CPU-only"):
         GGUF("fixture.gguf")
+
+
+def test_translator_pins_and_disclosures_match_installer(monkeypatch):
+    monkeypatch.setattr(installer, "find_spec", lambda name: True)
+    monkeypatch.setattr(installer.shutil, "which", lambda name: "/test/swiftc")
+    entries = installer.translation.LOCAL_TRANSLATORS
+    assert {"T1", "T2", "T6"} <= {row.artifact.key for row in entries.values()}
+    for name, row in entries.items():
+        spec = installer.lookup(row.artifact.key)
+        installer.check_source(spec)
+        assert name.startswith(spec.key)
+        assert row.glossary == (spec.key != "T1")
+        if spec.key == "T6":
+            assert "Tencent (China)" in row.label(name)
+        assert all(term in row.label(name) for term in (
+            row.maker, row.country, row.license, row.memory, "not yet confirmed on 16 GB"))
+    settings = installer.translation.TranslationSettings
+    for invalid in (None, "absent"):
+        assert installer.translation.build_local_backend(settings(enabled=True, translator=invalid)) is None

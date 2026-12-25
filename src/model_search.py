@@ -259,6 +259,18 @@ def replacement_advice():
 CAPACITY_NOTICE = "not yet confirmed on 16 GB"
 
 
+def speech_option(model_id):
+    """Compact picker label. The selected row carries the full revision below."""
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        name = f"{entry.artifact.key} " if entry.artifact else ""
+        return (f"{name}{model_id.split('/')[-1]} · {entry.origin} · {entry.license} · "
+                f"{entry.measurement.split(',')[0]} · {CAPACITY_NOTICE}")
+    if model_id == FAMILIES[-1]["example"]:
+        return f"S1 Whisper large-v3-turbo · OpenAI (USA) · MIT · 1543 MB active · {CAPACITY_NOTICE}"
+    return speech_label(model_id)
+
+
 def speech_label(model_id):
     entry = LOCAL_ASR.get(model_id)
     if entry:

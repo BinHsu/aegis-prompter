@@ -242,7 +242,8 @@ def test_there_is_no_external_translation_code_or_key_in_v1():
         assert forbidden not in source, forbidden
 
 
-def test_no_local_backend_is_wired_and_the_panel_is_told_why():
+def test_empty_registry_explains_unavailable_backend(monkeypatch):
+    monkeypatch.setattr(tr, "LOCAL_TRANSLATORS", {})
     available, notice = tr.local_backend_status({})
     assert available is False and "No local CPU translation model" in notice
     assert tr.build_local_backend(settings()) is None

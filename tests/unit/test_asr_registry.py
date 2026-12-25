@@ -216,3 +216,18 @@ def test_reviewed_speech_only_loads_from_verified_opt_in(stack, monkeypatch, tmp
     assert recognize.last_language == "en"
     load.assert_called_once_with(str(folder))
     snapshot.assert_not_called()
+
+
+def test_compact_speech_options_keep_capacity_and_provenance():
+    default = bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    assert "OpenAI (USA) · MIT" in catalog.speech_option(default)
+    for repo in [default, *catalog.LOCAL_ASR]:
+        option = catalog.speech_option(repo)
+        assert option.endswith(catalog.CAPACITY_NOTICE)
+        assert len(option) <= 120
+        if repo in catalog.LOCAL_ASR:
+            entry = catalog.LOCAL_ASR[repo]
+            assert all(value in option for value in (repo.split("/")[-1], entry.origin,
+                                                      entry.license, entry.measurement.split(",")[0]))
+            assert entry.revision not in option
+            assert entry.revision in catalog.speech_label(repo)
