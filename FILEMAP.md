@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**96 Python files.**
+**98 Python files.**
 
 ## `src/`
 
@@ -988,6 +988,15 @@ Exercise benchmark contracts without external services, weights or audio hardwar
 - `test_pinned_fetch_checks_existing_bytes_and_revision()` (L31)
 - `test_fetch_refuses_cache_escape()` (L49)
 
+### `tests/unit/test_screen_translation.py` — 56 lines
+
+Translation row reporting without model imports, native assets or network access.
+
+- `test_authored_sentences_include_reference_and_keyword_diagnostics()` (L11)
+- `test_glossary_hits_count_repeats_and_exclude_shadowed_pair()` (L25)
+- `test_apple_keeps_one_installed_session_and_does_not_send_glossary()` (L33)
+- `test_apple_missing_assets_block_without_substitution()` (L50)
+
 ### `tests/unit/test_soak_capture_dwell.py` — 90 lines
 
 Unit tests for the queue-dwell report in tools/soak_capture.py (no audio, no devices).
@@ -1645,6 +1654,20 @@ One offline ASR screen per fresh process, using 80 published ASCEND clips.
 - `decoder()` (L74)
 - `screen()` (L97)
 - `speech_probe()` (L144)
+
+### `tools/screen_translation.py` — 213 lines
+
+Screen one installed translation candidate offline. Review meaning from the output rows.
+
+- `fixtures()` (L21)
+- `class Apple` (L34)
+  - `read()`
+  - `peak()`
+  - `close()`
+- `seq2seq()` (L73)
+- `load()` (L111)
+- `evaluate()` (L150)
+- `screen()` (L187)
 
 ### `tools/soak_capture.py` — 527 lines
 
