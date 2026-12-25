@@ -4,7 +4,37 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+- Reviewed weights now load with file list, size and timestamp checks.
+  Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)
+  is available at launch. Consolidated the earlier benchmark tools into
+  the speech and translation screens.
+
+### Fixed
+- Fixed cold startup after Archive Re-listen. Running Archive first no longer
+  prevents the initial model download. Inference remains offline.
+- Blocked S2 with T2 after the pair exceeded 7 GB. A blocked subtitle
+  selection leaves transcription available. Reset also clears the speech
+  picker and restores the default.
+
 ### Added
+- Published [24 paced replay results](docs/pair-results.md) and
+  [pair setup instructions](docs/local-pair-setup.md). The replay tool
+  can reuse verified installed models. A live call on a 16 GB M4 remains
+  untested.
+- Added opt-in installed Apple Translation, Gemma 4 E2B and Hy-MT2 subtitle engines.
+  All stay off until selected for a meeting. Apple uses local language
+  packs with no glossary. See the translation bill of materials.
+- Added explicit, inventory-checked speech installation for Cohere Transcribe
+  2.0, its Nano variant and Qwen3-ASR 0.6B. All three require opt-in and
+  await 16 GB confirmation. Qwen's single-item language labels now reach
+  the subtitle gate.
+- Added speech and translation selectors, a Simplified Chinese subtitle target,
+  meeting meaning checks and language detection from text when ASR omits the code.
+- Added a local ASR backend interface, restart-bound opt-in and model provenance
+  labels in settings and live output. Whisper remains the default.
+- Routed mixed Mandarin and English subtitle turns to backends that explicitly
+  support both directions. Added deterministic translation and glossary fixtures.
 - Documented the swappable local model policy in ADR 0018. The non-PRC default
   remains in effect, and optional backends require explicit opt-in, public AI-BOM
   provenance and visible model disclosure.

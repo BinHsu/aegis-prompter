@@ -21,6 +21,7 @@ Responsibilities:
 
 import os
 import sys
+import subprocess
 import tempfile
 import threading
 
@@ -131,12 +132,13 @@ SETTINGS_FIELDS = [
                "utterances, 0.60 removes 11 more and destroys 31.",
           warning="Raising this trades real speech for silence, and V64 ranks a destroyed answer "
                   "above a noisy line."),
+    Field("ASR_OPT_IN", "Enable reviewed local ASR alternatives", default="false",
+          help="Type true to allow an exact local entry from docs/asr-ai-bom.md. "
+               "No alternative is downloaded. Restart the process after changing this."),
     Field("ASR_MODEL", "ASR model", default="mlx-community/whisper-large-v3-turbo",
-          help="Persisted rather than per-meeting: switching it discards warmed NPU state. Must "
-               "be an **MLX-converted** Whisper repository — one holding `config.json` and "
-               "`weights.safetensors`. A transformers-format repository of the same model will "
-               "not load. Provenance is a constraint here and not only quality (R50): see "
-               "`docs/decisions/0012`.",
+          help="Persisted rather than per-meeting: switching it discards warmed NPU state. Choose "
+               "an mlx-community Whisper conversion or an approved local model with explicit "
+               "opt-in (R50, ADR 0018).",
           warning="Changing this requires a process restart. The loaded ASR model cannot be "
                   "swapped in a live process — Stop Streamlit and run it again (V19, V33)."),
 ]
@@ -403,9 +405,13 @@ def fingerprint(settings):
     # module global, so a changed model id cannot take effect in a live process. The gate toggle
     # and its floor are baked into each `Transcriber` at warm-up, which a running session does not
     # redo -- so all three demand a restart rather than appearing to apply and not applying.
-    keys = ("STORAGE_ROOT", "AUDIO_ARCHIVE_DIR", "ASR_MODEL", "EMBEDDING_MODEL",
+    keys = ("STORAGE_ROOT", "AUDIO_ARCHIVE_DIR", "ASR_MODEL", "ASR_OPT_IN", "EMBEDDING_MODEL",
             "VAD_GATE", "VAD_MODEL", "VAD_MIN_SPEECH")
     return "|".join(f"{k}={settings.get(k, '')}" for k in keys)
+
+
+# Preserve an operator's launch policy separately from our inference-only lock.
+_LAUNCH_OFFLINE = os.environ.get("HF_HUB_OFFLINE")
 
 
 def enforce_offline():
@@ -453,7 +459,7 @@ def apply_environment(settings):
     if paths["models"]:
         os.makedirs(paths["models"], exist_ok=True)
         os.environ["HF_HOME"] = paths["models"]
-    for key in ("ASR_MODEL", "EMBEDDING_MODEL", "QDRANT_URL", "QDRANT_API_KEY",
+    for key in ("ASR_MODEL", "ASR_OPT_IN", "EMBEDDING_MODEL", "QDRANT_URL", "QDRANT_API_KEY",
                 "LLM_BASE_URL", "LLM_API_KEY", "LLM_MODEL", "HF_TOKEN", "DIARIZE_MODEL",
                 "AUDIO_ARCHIVE_DIR",
                 "ARCHIVE_AUDIO"):
@@ -694,6 +700,28 @@ def _watch_repo_bytes(repo_id, total, stop_event, interval=1.0):
     _record_progress(repo_id, max(0, current - baseline), total)
 
 
+def _fetch_missing(repo, snapshot_download):
+    """Keep Archive inference offline even when Start needs a cold download.
+
+    The Hub caches its network policy on import. Lifting it in this process
+    would also let concurrent Re-listen threads contact the Hub.
+    """
+    if os.environ.get("HF_HUB_OFFLINE") != "1":
+        snapshot_download(repo, ignore_patterns=UNUSED_WEIGHT_FORMATS)
+        return
+    env = os.environ.copy()
+    if _LAUNCH_OFFLINE is None:
+        env.pop("HF_HUB_OFFLINE")
+    else:
+        env["HF_HUB_OFFLINE"] = _LAUNCH_OFFLINE
+    subprocess.run([
+        sys.executable, "-c",
+        "import sys; from huggingface_hub import snapshot_download; "
+        "snapshot_download(sys.argv[1], ignore_patterns=sys.argv[2:])",
+        repo, *UNUSED_WEIGHT_FORMATS,
+    ], env=env, check=True)
+
+
 def download_models(settings, on_complete=None, boot_id=None):
     """Fetch any missing weights in the background, reporting progress as it goes (R21, R23).
 
@@ -702,7 +730,18 @@ def download_models(settings, on_complete=None, boot_id=None):
     ties every readiness write to the boot attempt that started this download so a revoked boot
     cannot resurrect Ready after a restart has been demanded.
     """
+    if __package__:
+        from . import model_search
+    else:
+        import model_search
+    model = resolved_model(settings, "ASR_MODEL")
+    reason = model_search.disqualified_reason(model, settings.get("ASR_OPT_IN"))
+    if reason:
+        raise ValueError(reason)
     repos = required_repos(settings)
+    if model in model_search.LOCAL_ASR:
+        # An operator provisions the pinned snapshot separately, even on a cold cache.
+        repos = [repo for repo in repos if repo != model]
     essential = set(essential_repos(settings))
 
     def _run():
@@ -727,7 +766,7 @@ def download_models(settings, on_complete=None, boot_id=None):
             )
             watcher.start()
             try:
-                snapshot_download(repo, ignore_patterns=UNUSED_WEIGHT_FORMATS)
+                _fetch_missing(repo, snapshot_download)
                 _record_progress(repo, 1, 1, finished=True)
             except Exception as exc:
                 # An essential model that will not download means there is nothing to warm, so

@@ -11,6 +11,8 @@ broken implementation before being trusted (see the report that accompanies this
 """
 import builtins
 import inspect
+import json
+from pathlib import Path
 import logging
 import os
 import re
@@ -185,7 +187,9 @@ def test_the_gate_table(code, duration, text, target, expected):
 
 def test_the_gate_takes_no_probability():
     """The kickoff's contract: `mlx_whisper` returns no score, so none may be assumed."""
-    assert list(inspect.signature(tr.decide).parameters) == ["code", "duration_s", "text", "target"]
+    params = inspect.signature(tr.decide).parameters
+    assert list(params) == ["code", "duration_s", "text", "target", "supports_mixed"]
+    assert params["supports_mixed"].default is False
 
 
 def test_the_gate_is_deterministic():
@@ -238,7 +242,8 @@ def test_there_is_no_external_translation_code_or_key_in_v1():
         assert forbidden not in source, forbidden
 
 
-def test_no_local_backend_is_wired_and_the_panel_is_told_why():
+def test_empty_registry_explains_unavailable_backend(monkeypatch):
+    monkeypatch.setattr(tr, "LOCAL_TRANSLATORS", {})
     available, notice = tr.local_backend_status({})
     assert available is False and "No local CPU translation model" in notice
     assert tr.build_local_backend(settings()) is None
@@ -1452,3 +1457,71 @@ def test_the_listing_filter_excludes_only_the_bilingual_copy(tmp_path):
     sessions = postmeeting.list_sessions(str(tmp_path))
     assert sorted(s["session_id"] for s in sessions) == ["2026-12-15_100000", "2026-12-15_110000"]
     assert all(not s["path"].endswith(".bilingual.md") for s in sessions)
+
+
+def test_eval_fixtures_follow_the_gate():
+    seen = set()
+    for filename in ("eval_turns.jsonl", "glossary_cases.jsonl"):
+        for line in (Path(REPO) / "fixtures" / "translation" / filename).read_text().splitlines():
+            case = json.loads(line)
+            assert case["id"] not in seen
+            seen.add(case["id"])
+            script = tr.script_class(case["text"])
+            code = "en" if script == tr.SCRIPT_LATIN else "zh"
+            status, _ = tr.decide(code, case["duration_s"], case["text"], case["target"],
+                                  supports_mixed=True)
+            assert (status != tr.STATUS_PENDING) == case["skip"], case["id"]
+    assert 25 <= len(seen) <= 30
+
+
+@pytest.mark.parametrize("target", ["en", "zh-TW"])
+@pytest.mark.parametrize("code", ["zh", "en"])
+def test_capable_backend_gets_one_whole_mixed_turn(env, target, code):
+    buffer, directory = env
+    source = "Please send the \u5831\u544a before Friday."
+    calls = []
+
+    def record(text, count):
+        calls.append(text)
+        yield "derived result"
+
+    backend = Backend(record)
+    backend.supports_mixed = True
+    svc, _ = make_service(buffer, backend, settings=settings(target_language=target))
+    tid = add_turn(buffer, text=source)
+    canonical, = Path(directory).glob("Meeting_*.md")
+    original = canonical.read_bytes()
+    assert svc.on_turn("Participant", tid, source, code, 1.0) == tr.STATUS_PENDING
+    svc.worker.run_pending()
+    assert calls == [source]
+    assert entry(buffer, tid)["text"] == source
+    assert entry(buffer, tid)["source_script"] == tr.SCRIPT_MIXED
+    assert entry(buffer, tid)["translation"] == "derived result"
+    assert canonical.read_bytes() == original
+
+
+@pytest.mark.parametrize("capability,code,duration", [
+    (False, "zh", 1.0), ("true", "en", 3.0), (True, "yue", 2.0),
+    (True, None, 2.0), (True, "en", 0.99), (True, "zh", None),
+])
+def test_mixed_turns_fail_closed(env, capability, code, duration):
+    buffer, _ = env
+    backend = Backend(say("unused"))
+    backend.supports_mixed = capability
+    svc, _ = make_service(buffer, backend)
+    source = "Please send the \u5831\u544a."
+    tid = add_turn(buffer, text=source)
+    assert svc.on_turn("Participant", tid, source, code, duration) == tr.STATUS_SKIPPED_UNCERTAIN
+    assert svc.worker.pending() == backend.calls == 0
+
+
+def test_simplified_target_gate_instruction_and_companion(tmp_path):
+    from tools import screen_translation
+    target = "zh-CN"
+    assert "Simplified Chinese" in tr.build_instruction(target)
+    assert "Simplified Chinese" in screen_translation.prompt(
+        {"glossary": [], "target": target, "text": "hello"})
+    assert tr.decide("zh", 3, "\u4f60\u597d", target)[0] == tr.STATUS_SKIPPED_TARGET
+    assert tr.decide("en", 3, "hello", target)[0] == tr.STATUS_PENDING
+    _comp, path, _ = companion_for(tmp_path, target_language=target)
+    assert "zh-CN (Simplified Chinese)" in read(path)

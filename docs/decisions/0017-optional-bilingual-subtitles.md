@@ -78,12 +78,16 @@ otherwise have to guess.
 3. **Participant by default.** The default is to translate the `Participant` track only. Translating
    `Speaker (You)` is a separate switch. The tracks stay unmixed (**R2**) and a translation never
    crosses from one track to the other.
-4. **A turn whose language is not confidently known is skipped, and says so.** If the detected
-   language is the target language, nothing is translated and the single track is shown. If the
-   language is uncertain — short utterances, mixed English and Chinese in one segment — the turn is
-   **not translated, and the status shown on that turn is `skipped: language uncertain`**. A silent
-   skip is the failure this codebase is built to avoid (**R39**: no dead ends; the stance on bare
-   `except`): an absent line must be distinguishable from a line that is still coming.
+4. **Translate a complete mixed turn only when the backend supports it.** Amended
+   2026-12-24. An English or Mandarin language code describes the entire segment,
+   so it cannot rule out a switch within the sentence. For a segment of at least
+   1.0 s containing both Han and Latin text under the design's thresholds, send
+   the whole source to a capable translator once, even when the code matches the
+   target. Show the result only on the derived track and in the companion (rule 2).
+   A single-language turn already in the target gets `skipped: already target`.
+   Report `skipped: language uncertain` for short or scriptless turns, missing
+   duration, unrecognized or missing language code, a single-script mismatch,
+   or mixed text the backend cannot handle. Leave the source untouched.
 5. **Local first, and CPU first.** The first backend benchmarked is a local model on CPU, because
    inference on this machine is serialised through `NPU_LOCK` and one GPU (**V57**), and a
    translator contending with `mlx_whisper` would move the queue rather than remove it. A local

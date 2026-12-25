@@ -22,11 +22,11 @@ This module is stdlib only on purpose: importing it loads no model, opens no dev
 network (**R24**, **R25**). v1 is **local CPU only** -- there is no external endpoint code and no
 key anywhere in it, by the operator's decision of 2026-12-15.
 
-**No backend ships in this change.** `local_backend_status` reports that honestly, so the
-pre-flight panel hides the switch and names what is missing (**R40**) rather than offering a control
-that cannot work. A backend is anything satisfying `TranslatorBackend`; the worker and the gate are
-tested against fakes.
+The registry holds only provisionally reviewed local engines. Preflight checks the selected
+installation before offering the switch. The app imports no optional model package until Start.
 """
+from dataclasses import dataclass
+from typing import Callable
 import collections
 import datetime
 import json
@@ -37,6 +37,11 @@ import re
 import threading
 import time
 
+if __package__:
+    from .local_artifacts import Artifact
+else:
+    from local_artifacts import Artifact
+
 logger = logging.getLogger("Translation")
 
 # ---- Roles. Spelled as the transcribers spell them (`global_state.warm_up`) ----
@@ -44,15 +49,17 @@ ROLE_SPEAKER = "Speaker (You)"
 ROLE_PARTICIPANT = "Participant"
 
 # ---- Target language: the session key `TARGET_LANGUAGE` ----
-# Two values, because Whisper emits one `zh` token and there is no `zh-TW` code (V5). Held for one
+# Whisper emits one `zh` token and there is no `zh-TW` code (V5). Held for one
 # session on `GlobalState.translation`, never in `.env` (`bootstrap.SETTINGS_FIELDS` has no such key
 # and a test asserts it stays that way).
 TARGET_ZH_TW = "zh-TW"
 TARGET_EN = "en"
-TARGETS = (TARGET_ZH_TW, TARGET_EN)
+TARGET_ZH_CN = "zh-CN"
+TARGETS = (TARGET_ZH_TW, TARGET_EN, TARGET_ZH_CN)
 DEFAULT_TARGET = TARGET_ZH_TW
 TARGET_NAMES = {TARGET_ZH_TW: "Traditional Chinese (Taiwan)", TARGET_EN: "English"}
-TARGET_LABELS = {TARGET_ZH_TW: "Traditional Chinese", TARGET_EN: "English"}
+TARGET_NAMES[TARGET_ZH_CN] = "Simplified Chinese (zh-CN, simplified characters only)"
+TARGET_LABELS = {TARGET_ZH_CN: "Simplified Chinese", TARGET_ZH_TW: "Traditional Chinese", TARGET_EN: "English"}
 
 # ---- Turn status. `off` is created by the buffer; the rest are decided here ----
 STATUS_OFF = "off"
@@ -128,22 +135,14 @@ def script_class(text):
     return SCRIPT_NONE
 
 
-def decide(code, duration_s, text, target):
+def decide(code, duration_s, text, target, *, supports_mixed=False):
     """The deterministic language gate. Returns `(status, script)`.
 
-    **No probabilities are assumed.** `mlx_whisper` returns one language code per call and no score
-    for it, and it is not patched. This reads only that code, the segment duration and the script of
-    the returned text, so the same inputs always give the same row and the gate is testable without
-    a model. It errs toward skipping: a skip shows a status, while a confident translation of a
-    wrongly detected language shows nothing wrong.
-
-    Order, first match wins -- see `docs/design/bilingual-subtitles-v1.md`, *Language gate*:
-
-    1. short (< `MIN_DURATION_S`), a missing duration, a code that is not `en` or `zh` (including
-       `yue`), a `mixed` or `none` script, or a code that disagrees with the script
-       -> `skipped: language uncertain`
-    2. the code already is the target language -> `skipped: already target`
-    3. otherwise -> `pending`
+    Whisper emits a single language code without a confidence score. For a
+    mixed segment that code can match the target even though some words still
+    need translation. Route the whole turn only to an explicitly capable
+    backend, after checking duration and supported source language (ADR 0017).
+    Single-script turns still require agreement with the language code.
 
     A Simplified `zh` turn is also "already Chinese" for target `zh-TW`: script class cannot tell
     the two apart (V90), and converting script inside a translator would be normalisation (R3).
@@ -153,11 +152,13 @@ def decide(code, duration_s, text, target):
         return STATUS_SKIPPED_UNCERTAIN, script
     if code not in ("en", "zh"):
         return STATUS_SKIPPED_UNCERTAIN, script
-    if script in (SCRIPT_MIXED, SCRIPT_NONE):
+    if script == SCRIPT_MIXED:
+        return (STATUS_PENDING if supports_mixed is True else STATUS_SKIPPED_UNCERTAIN), script
+    if script == SCRIPT_NONE:
         return STATUS_SKIPPED_UNCERTAIN, script
     if (code == "en") != (script == SCRIPT_LATIN):
         return STATUS_SKIPPED_UNCERTAIN, script
-    if (target == TARGET_ZH_TW and code == "zh") or (target == TARGET_EN and code == "en"):
+    if (target in (TARGET_ZH_TW, TARGET_ZH_CN) and code == "zh") or (target == TARGET_EN and code == "en"):
         return STATUS_SKIPPED_TARGET, script
     return STATUS_PENDING, script
 
@@ -170,13 +171,14 @@ class TranslationSettings:
     Immutable once built. `enabled` defaults to False and nothing reads it from `.env`: the switch
     is fresh every meeting (`docs/decisions/0017`, rule 1).
     """
-    __slots__ = ("enabled", "target_language", "translate_speaker", "glossary")
+    __slots__ = ("enabled", "target_language", "translate_speaker", "glossary", "translator")
 
     def __init__(self, enabled=False, target_language=DEFAULT_TARGET, translate_speaker=False,
-                 glossary=()):
+                 glossary=(), translator=None):
         if target_language not in TARGETS:
             raise ValueError(f"TARGET_LANGUAGE must be one of {TARGETS}, got {target_language!r}")
         pairs = normalize_glossary(glossary)
+        object.__setattr__(self, "translator", translator)
         object.__setattr__(self, "enabled", bool(enabled))
         object.__setattr__(self, "target_language", target_language)
         object.__setattr__(self, "translate_speaker", bool(translate_speaker))
@@ -290,6 +292,9 @@ class TranslatorBackend:
     cannot interrupt a call that never returns. `close()` is called once at Stop.
     """
 
+    # Explicit capability for both translation directions, never inferred from the model id.
+    supports_mixed = False
+
     def translate(self, text, target, glossary):  # pragma: no cover - interface only
         raise NotImplementedError
 
@@ -297,15 +302,89 @@ class TranslatorBackend:
         return None
 
 
+@dataclass(frozen=True)
+class LocalTranslator:
+    """Only reviewed local implementations with public AI-BOM entries belong here."""
+    maker: str
+    country: str
+    license: str
+    memory: str
+    install: str
+    installed: Callable[[], bool]
+    load: Callable[[str], TranslatorBackend]
+    glossary: bool = True
+    artifact: Artifact | None = None
+
+    def label(self, name):
+        note = "" if self.glossary else " · no glossary"
+        return (f"{name} · {self.maker} ({self.country}) · {self.license} · Memory: "
+                f"{self.memory} · not yet confirmed on 16 GB · UNVERIFIED{note}")
+
+
+def _reviewed_translator(spec, maker, country, license, memory, glossary=True):
+    return LocalTranslator(maker, country, license, memory,
+                           f"python tools/install_pair.py {spec.key} --storage-root PATH",
+                           spec.installed, spec.load, glossary, spec)
+
+
+LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {
+    "T1 Apple Translation": _reviewed_translator(
+        Artifact("T1", "b1dce0179148a089daab3b18e6db752c54a0cae55f28ed8c00ebf1a2ab3712f8",
+                 "apple_translation"),
+        "Apple", "USA", "macOS", "33 MB driver + helper, OS services excluded", glossary=False),
+    "T2 Gemma 4 E2B Q4_0": _reviewed_translator(
+        Artifact("T2", "675cff42a74c774d6cb76f76d8eacb49b48c9b93",
+                 "gemma-4-E2B_q4_0-it.gguf", "llama_cpp"),
+        "Google", "USA", "Apache-2.0", "1.68 GB peak on 48 GiB"),
+    "T6 Hy-MT2 1.8B Q4_K_M": _reviewed_translator(
+        Artifact("T6", "6c541cd9ceb0f6ae60efb2c29fb597a498203db1",
+                 "Hy-MT2-1.8B-Q4_K_M.gguf", "llama_cpp"),
+        "Tencent", "China", "Apache-2.0", "1.12 GB peak on 48 GiB"),
+}
+
+
+# Pair exclusions apply even when both components qualify on their own.
+BLOCKED_PAIRS = {
+    ("S2", "T2"): "S2 + T2 reached 7.16 GB in paired replay, above the 7 GB budget.",
+}
+
+
+def pair_refusal(speech_model, translator):
+    """Resolve actual registry IDs, including when the caller bypasses preflight."""
+    entry = LOCAL_TRANSLATORS.get(translator)
+    if not entry or not entry.artifact:
+        return None
+    if __package__:
+        from . import model_search
+    else:
+        import model_search
+    speech = model_search.LOCAL_ASR.get(speech_model)
+    if speech and speech.artifact:
+        key = speech.artifact.key
+    elif speech_model == model_search.FAMILIES[-1]["example"]:
+        key = "S1"
+    else:
+        return None
+    return BLOCKED_PAIRS.get((key, entry.artifact.key))
+
+
 def local_backend_status(settings=None):
-    """No backend is wired. Pre-flight performs no disk access or model imports."""
+    if LOCAL_TRANSLATORS:
+        return True, ""
     return False, ("No local CPU translation model is configured. Translation stays off; capture "
                    "and transcription are unaffected.")
 
 
 def build_local_backend(settings=None):
-    """The local CPU backend, or `None` while none is wired. Callers must handle `None`."""
-    return None
+    """An explicit per-meeting selection is the opt-in. Never substitute a different model."""
+    if not settings or not settings.enabled:
+        return None
+    if pair_refusal(os.getenv("ASR_MODEL", "").strip(), settings.translator):
+        return None
+    entry = LOCAL_TRANSLATORS.get(settings.translator)
+    if not entry or not entry.installed() or (settings.glossary and not entry.glossary):
+        return None
+    return entry.load(settings.target_language)
 
 
 # ---- The derived bilingual companion: history/Meeting_<id>.bilingual.md ----
@@ -896,6 +975,7 @@ class TranslationService:
         self.buffer = buffer
         self.settings = settings
         self.session_id = session_id
+        self.supports_mixed = getattr(backend, "supports_mixed", False) is True
         self.companion = companion
         self._on_event = on_event
         self._lock = threading.Lock()
@@ -944,7 +1024,8 @@ class TranslationService:
         if not self.settings.armed_for(role):
             status, script = STATUS_EXCLUDED, script_class(text or "")
         else:
-            status, script = decide(source_lang, duration_s, text, self.settings.target_language)
+            status, script = decide(source_lang, duration_s, text, self.settings.target_language,
+                                    supports_mixed=self.supports_mixed)
         applied = self.buffer.set_translation(self.session_id, turn_id, status=status,
                                               source_lang=source_lang or "",
                                               source_script=script)

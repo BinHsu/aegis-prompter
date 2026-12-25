@@ -110,7 +110,11 @@ def test_an_unconfigured_local_machine_gets_a_blank_form_not_an_error(app_env, m
 
     assert [t.value for t in at.title] == ["⚙️ Configure this machine"]
     labels = [i.label for i in at.text_input]
-    assert labels == [f.label + (" *" if f.required else "") for f in bootstrap.SETTINGS_FIELDS]
+    assert labels == [f.label + (" *" if f.required else "") for f in bootstrap.SETTINGS_FIELDS
+                      if f.key != "ASR_MODEL"]
+    picker = at.selectbox(key="cfg_speech")
+    assert picker.value == bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    assert "OpenAI (USA)" in picker.options[0] and "MIT" in picker.options[0]
     assert all(i.value == "" for i in at.text_input), "first run must render blank"
     assert not at.exception
     assert_nothing_heavy_was_imported()
@@ -666,7 +670,7 @@ def test_a_stored_microphone_that_is_gone_is_shown_rather_than_dropped(app_env, 
 
 
 def test_the_participant_track_is_not_selectable(app_env, monkeypatch):
-    """R1/R5: system audio is everything, so there is no source to choose. Only one dropdown."""
+    """R1/R5: system audio is everything, so there is no source to choose. Only one audio dropdown."""
     configure(app_env)
     monkeypatch.setattr(bootstrap, "is_local_host", lambda host: True)
     monkeypatch.setattr(streamlit, "rerun", lambda *args, **kwargs: None)
@@ -676,7 +680,8 @@ def test_the_participant_track_is_not_selectable(app_env, monkeypatch):
     at.query_params["role"] = "staff"
     at.run()
 
-    assert [s.key for s in at.selectbox] == ["pf_mic"]
+    assert [s.key for s in at.selectbox] == ["pf_mic", "pf_translator"]
+    assert at.selectbox(key="pf_translator").value is None
     assert not at.exception
 
 
@@ -800,3 +805,22 @@ def test_retrying_returns_to_idle_so_the_promise_of_idle_stays_true(app_env, mon
 
     assert bootstrap.get_readiness()["state"] == bootstrap.IDLE
     assert not at.exception
+
+
+def test_reviewed_speech_requires_opt_in_and_reset_restores_default(app_env, monkeypatch):
+    configure(app_env)
+    monkeypatch.setattr(bootstrap, "is_local_host", lambda host: True)
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["role"] = "staff"
+    at.session_state["show_configure"] = True
+    at.run()
+    at.selectbox(key="cfg_speech").select("Qwen/Qwen3-ASR-0.6B").run()
+    assert next(b for b in at.button if "Save" in b.label).disabled
+    assert any(".venv/bin/python tools/install_pair.py S8" in t.value for t in at.text)
+    at.text_input(key="cfg_ASR_OPT_IN").set_value("true").run()
+    assert not next(b for b in at.button if "Save" in b.label).disabled
+    next(b for b in at.button if "Reset" in b.label).click().run()
+    next(b for b in at.button if b.label == "Delete .env").click().run()
+    assert not at.exception
+    assert at.selectbox(key="cfg_speech").value == bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
+    assert not at.text_input(key="cfg_ASR_OPT_IN").value

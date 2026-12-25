@@ -408,6 +408,7 @@ def render_configure(values):
     )
 
     draft = dict(values)
+    refusal = None
     for field in bootstrap.SETTINGS_FIELDS:
         label = field.label + (" *" if field.required else "")
         disabled_reason = ""
@@ -426,7 +427,20 @@ def render_configure(values):
         else:
             initial = values.get(field.key, "")
 
-        if field.secret:
+        if field.key == "ASR_MODEL":
+            choices = [field.default, *model_search.LOCAL_ASR]
+            current = initial.strip() or field.default
+            custom = "Other MLX Whisper conversion"
+            selected = st.selectbox(
+                "Speech model", choices + [custom], key="cfg_speech",
+                index=choices.index(current) if current in choices else len(choices),
+                format_func=lambda key: custom if key == custom else model_search.speech_option(key),
+                help=field.help,
+            )
+            if selected == custom:
+                selected = st.text_input(label, value=current, key="cfg_ASR_MODEL").strip()
+            draft[field.key] = selected
+        elif field.secret:
             reveal_key = f"reveal_{field.key}"
             col_input, col_eye = st.columns([6, 1])
             with col_eye:
@@ -456,7 +470,17 @@ def render_configure(values):
         if disabled_reason:
             st.caption(f"🔒 {disabled_reason}")
         if field.key == "ASR_MODEL":
-            render_model_availability(draft[field.key] or field.default)
+            model = draft[field.key].strip() or field.default
+            st.text(model_search.speech_label(model))
+            home = bootstrap.derive_paths(draft.get("STORAGE_ROOT", ""))["models"]
+            st.text(model_search.speech_installation(model, home))
+            refusal = model_search.disqualified_reason(model, draft.get("ASR_OPT_IN"))
+            if refusal:
+                st.warning(refusal)
+            elif model in model_search.LOCAL_ASR:
+                st.caption("Local cache only. Install the reviewed snapshot separately.")
+            else:
+                render_model_availability(model)
         # Warn at the moment the operator changes a field that costs something (R41).
         if field.warning and draft[field.key] != values.get(field.key, ""):
             st.warning(f"⚠️ {field.warning}")
@@ -495,7 +519,7 @@ def render_configure(values):
     col_save, col_reset = st.columns([3, 1])
     with col_save:
         if st.button("💾 Save configuration", type="primary", use_container_width=True,
-                     disabled=bool(missing)):
+                     disabled=bool(missing or refusal)):
             bootstrap.write_settings(draft)
             st.session_state.pop("show_configure", None)
             st.rerun()
@@ -526,6 +550,7 @@ def render_configure(values):
             if st.button("Delete .env", type="primary", use_container_width=True):
                 bootstrap.delete_settings()
                 st.session_state.pop("confirm_reset", None)
+                st.session_state.pop("cfg_speech", None)
                 for field in bootstrap.SETTINGS_FIELDS:
                     st.session_state.pop(f"cfg_{field.key}", None)
                 st.rerun()
@@ -1109,7 +1134,7 @@ def render_last_session():
 
 
 TRANSLATION_WIDGET_KEYS = ("pf_translate", "pf_translate_target", "pf_translate_speaker",
-                           "pf_translate_glossary")
+                           "pf_translate_glossary", "pf_translator")
 
 
 def _reset_translation_controls():
@@ -1129,9 +1154,35 @@ def _render_translation_controls():
     """
     st.subheader("Translation")
     available, notice = translation.local_backend_status(settings)
+    entries = translation.LOCAL_TRANSLATORS
+    selected = st.selectbox(
+        "Translation model", [None, *entries], key="pf_translator", disabled=not available,
+        format_func=lambda key: "Off" if key is None else entries[key].label(key),
+    )
     if not available:
         st.caption(f"Off. {notice}")
         return None
+    if selected is None:
+        return None
+    entry = entries.get(selected)
+    if entry is None:
+        return None
+    reason = translation.pair_refusal(bootstrap.resolved_model(settings, "ASR_MODEL"), selected)
+    if reason:
+        st.warning(reason + " Choose another translator or start with transcription only.")
+        return None
+    if not entry.installed():
+        st.caption("Not installed or missing a loader. Translation stays off.")
+        install = entry.install
+        if entry.artifact:
+            import shlex
+            install = shlex.join([".venv/bin/python", "tools/install_pair.py", entry.artifact.key,
+                                  "--storage-root", settings.get("STORAGE_ROOT", "")])
+        st.code(install, language="text")
+        return None
+    if entry.artifact and entry.artifact.key == "T1":
+        st.caption("Install English and the selected Chinese language in macOS before Start. "
+                   "For English output, install Simplified Chinese. No glossary.")
     on = st.checkbox("Translate this meeting", value=False, key="pf_translate")
     st.caption("Optional and off every meeting. Adds a machine-translated second line under "
                "each turn; the transcript itself is never changed. A separate bilingual copy, "
@@ -1145,8 +1196,10 @@ def _render_translation_controls():
                           key="pf_translate_speaker")
     glossary_text = st.text_area("Glossary — one `source = target` per line, at most "
                                  f"{translation.MAX_GLOSSARY_PAIRS}", value="", height=90,
-                                 key="pf_translate_glossary")
+                                 key="pf_translate_glossary") if not entry or entry.glossary else ""
     arming, problems = translation.arming_from_inputs(True, target, speaker, glossary_text)
+    if entry:
+        arming["translator"] = selected
     for problem in problems:
         st.warning(f"Glossary {problem}. That line is left out.")
     st.warning(
@@ -1293,6 +1346,11 @@ def render_preflight():
                                    f"aloud without checking it")
 
     translation_arming = _render_translation_controls()
+    unsupported = model_search.unsupported_configuration(
+        bootstrap.resolved_model(settings, "ASR_MODEL"), bool(translation_arming))
+    if unsupported:
+        st.error("Optional speech models and translation require Apple M4 or newer. "
+                 "Choose Whisper and turn translation off to start capture.")
 
     st.markdown("---")
 
@@ -1359,7 +1417,7 @@ def render_preflight():
                     "▶️ Start capture",
                     type="primary",
                     use_container_width=True,
-                    disabled=not idle,
+                    disabled=not idle or unsupported,
                     key="pf_start_capture",
                 ):
                     # Persist the sticky choices before the wait, so a download that fails or is
@@ -1473,6 +1531,9 @@ def _running_live_panes():
         )
 
     if getattr(state, "translation", None) is not None:
+        entry = translation.LOCAL_TRANSLATORS.get(state.translation.translator)
+        if entry:
+            st.text(entry.label(state.translation.translator))
         names = translation.TARGET_LABELS[state.translation.target_language]
         st.caption(f"🌐 Machine translation to {names} is on for this meeting — unverified. "
                    "Saved only to the separate bilingual copy, never to the transcript. Every "
@@ -1489,6 +1550,9 @@ def _running_live_panes():
 
     col_left, col_right = st.columns([1, 2])
     with col_left:
+        active_asr = getattr(getattr(state, "transcriber_me", None), "model_path", None)
+        if active_asr:
+            st.text(model_search.disclosure(active_asr))
         st.markdown(
             f'<div class="transcript-box">{_transcript_html(state, max_lines=5)}</div>',
             unsafe_allow_html=True,

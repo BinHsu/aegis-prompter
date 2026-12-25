@@ -29,9 +29,16 @@ PRC-origin weights and PRC-origin loader packages, and no Hub field expresses th
 proposed here has to be judged on provenance by whoever reads the prompt below, which is why the
 prompt asks for it explicitly rather than leaving it to be inferred.
 """
-# One entry per branch `transcriber.resolve_backend` can dispatch to. `prefix` is the dispatch
-# rule itself, so the two cannot drift: `resolve_backend` imports this table rather than
-# repeating the test.
+from dataclasses import dataclass
+import re
+
+if __package__:
+    from .local_artifacts import Artifact
+else:
+    from local_artifacts import Artifact
+
+
+# Only shipping families belong in the replacement search prompt.
 #
 # **There is one entry, and the shape is kept anyway.** A second family lived here until
 # 2026-08-17 (`docs/decisions/0012`), and the table is what let it be removed in one place
@@ -62,26 +69,72 @@ FAMILIES = [
 ]
 
 
-# Families this product used to dispatch to and now refuses. Kept as data rather than deleted
-# outright for one reason, found by testing the upgrade path on 2026-08-17: `.env` is written by
-# the app and **survives a version change**, so an operator who configured `Qwen/Qwen3-ASR-0.6B`
-# still has that id in their settings after the model was removed. Without this, the weights are
-# still in their cache, the settings screen reports the model as `cached`, and pressing Start
-# fails inside MLX with `ModelDimensions.__init__() got an unexpected keyword argument
-# 'architectures'` — which says nothing about what actually happened or what to do.
-DISQUALIFIED_PREFIXES = {
-    "qwen": "R50 — PRC-origin weights and loader package. Removed from this product on "
-            "2026-08-17; see docs/decisions/0012.",
+# The public AI-BOM and this exact-id registry must change together. No entry
+# may be added on the strength of Hub metadata or a model name alone.
+@dataclass(frozen=True)
+class LocalASR:
+    revision: str
+    origin: str
+    license: str
+    conversion: str
+    loader: str
+    obligations: str
+    measurement: str
+    artifact: Artifact | None = None
+
+    def complete(self):
+        return (re.fullmatch("[a-f0-9]{40}", self.revision) is not None
+                and (self.artifact is None or self.artifact.revision == self.revision)
+                and all(value.strip() for key, value in vars(self).items() if key != "artifact"))
+
+
+def _reviewed_speech(key, revision, origin, conversion, peak):
+    artifact = Artifact(key, revision, "model.safetensors", "mlx_audio")
+    return LocalASR(revision, origin, "Apache-2.0", conversion, "mlx-audio",
+                    "Public, ungated. Preserve licence and applicable notices.",
+                    f"{peak} GB peak on 48 GiB, 0 MiB swap change", artifact)
+
+
+LOCAL_ASR: dict[str, LocalASR] = {
+    "CohereLabs/cohere-transcribe-2.0": _reviewed_speech(
+        "S2", "e7a14c47621a0b2f905fe22e42f601ac0e218201", "Cohere (Canada)",
+        "8-bit MLX Audio conversion", "4.32"),
+    "CohereLabs/cohere-transcribe-2.0-nano": _reviewed_speech(
+        "S3", "d99838e261282b5198596c33d7a106ca66230ff0", "Cohere (Canada)",
+        "upstream safetensors", "2.02"),
+    "Qwen/Qwen3-ASR-0.6B": _reviewed_speech(
+        "S8", "5eb144179a02acc5e5ba31e748d22b0cf3e303b0", "Alibaba (China)",
+        "8-bit MLX Audio conversion", "2.38"),
 }
 
 
-def disqualified_reason(model_id):
-    """Why this id is refused, or `None` if it is not. Provenance, never quality."""
-    head = (model_id or "").split("/", 1)[0].lower()
-    for prefix, reason in DISQUALIFIED_PREFIXES.items():
-        if head.startswith(prefix):
-            return reason
-    return None
+def disqualified_reason(model_id, opt_in=None):
+    """Check before acquisition and again at dispatch, including saved legacy ids."""
+    if not model_id:
+        return None
+    entry = LOCAL_ASR.get(model_id)
+    if entry is not None:
+        if (opt_in or "").strip().lower() != "true":
+            return "R50: this local ASR requires explicit ASR_OPT_IN=true (ADR 0018)."
+        if not entry.complete():
+            return "R50: incomplete ASR AI-BOM (ADR 0018)."
+        return None
+    if re.fullmatch(r"mlx-community/(?:distil-)?whisper-[A-Za-z0-9._-]+", model_id):
+        return None
+    return "R50: no approved ASR AI-BOM entry (docs/decisions/0012 and 0018)."
+
+
+def disclosure(model_id):
+    """Never infer artifact identity from a repo id or a cache directory name."""
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        source = (f"{entry.origin} / {entry.license} / {entry.loader} / "
+                  f"{entry.conversion} / declared revision {entry.revision}")
+    elif model_id == FAMILIES[-1]["example"]:
+        source = "OpenAI (USA) / MIT / MLX community conversion / mlx-whisper FP16"
+    else:
+        source = "origin, license and conversion unknown"
+    return f"ASR {model_id} · {source} · UNVERIFIED"
 
 
 def family_for(model_id):
@@ -127,7 +180,7 @@ def availability(model_id, allow_network=True):
     except Exception:
         pass
 
-    if not allow_network:
+    if model_id in LOCAL_ASR or not allow_network:
         return dict(result, detail="not downloaded, and availability was not checked")
 
     try:
@@ -201,3 +254,84 @@ def replacement_advice():
         "that stops downloading is that re-examination arriving on its own schedule. Judge "
         "provenance first: it disqualifies candidates no measurement would reject."
     )
+
+
+CAPACITY_NOTICE = "not yet confirmed on 16 GB"
+
+
+def speech_option(model_id):
+    """Compact picker label. The selected row carries the full revision below."""
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        name = f"{entry.artifact.key} " if entry.artifact else ""
+        return (f"{name}{model_id.split('/')[-1]} · {entry.origin} · {entry.license} · "
+                f"{entry.measurement.split(',')[0]} · {CAPACITY_NOTICE}")
+    if model_id == FAMILIES[-1]["example"]:
+        return f"S1 Whisper large-v3-turbo · OpenAI (USA) · MIT · 1543 MB active · {CAPACITY_NOTICE}"
+    return speech_label(model_id)
+
+
+def speech_label(model_id):
+    entry = LOCAL_ASR.get(model_id)
+    if entry:
+        memory = entry.measurement
+    elif model_id == FAMILIES[-1]["example"]:
+        memory = "1543.3 MB active after warm-up (V71)"
+    else:
+        memory = "unmeasured"
+    return f"{disclosure(model_id)} · Memory: {memory} · {CAPACITY_NOTICE}"
+
+
+def speech_installation(model_id, home):
+    """Inspect cache markers only. Never freeze HF_HOME by importing the Hub in Configure."""
+    from pathlib import Path
+    import shlex
+
+    reason = disqualified_reason(model_id, "true")
+    if reason:
+        return reason
+    if not home:
+        return "Choose the storage root to check installation."
+    entry = LOCAL_ASR.get(model_id)
+    if entry and entry.artifact:
+        if entry.artifact.installed(home):
+            return "Installed locally. Files checked at load."
+        return ("Not installed or missing mlx-audio. " +
+                shlex.join([".venv/bin/python", "tools/install_pair.py", entry.artifact.key,
+                            "--storage-root", str(Path(home).parent.parent)]))
+    cache = Path(home) / "hub" / ("models--" + model_id.replace("/", "--"))
+    try:
+        revision = entry.revision if entry else (cache / "refs/main").read_text().strip()
+        if re.fullmatch("[0-9a-f]{40}", revision):
+            folder = cache / "snapshots" / revision
+            if (folder / "config.json").is_file() and any(
+                    file.is_file() for pattern in ("*.safetensors", "*.npz")
+                    for file in folder.glob(pattern)):
+                return "Cached locally (unverified)"
+    except OSError:
+        pass
+    cmd = ["hf", "download", model_id, "--cache-dir", str(Path(home) / "hub")]
+    if entry:
+        cmd.extend(["--revision", entry.revision])
+    return "Not installed. " + shlex.join(cmd)
+
+
+def unsupported_configuration(model_id, translating):
+    return (model_id in LOCAL_ASR or translating) and unsupported_chip()
+
+
+def unsupported_chip():
+    """Report known unsupported Macs. Do not guess a generation on probe failure."""
+    import subprocess
+    import sys
+
+    if sys.platform != "darwin":
+        return False
+    try:
+        name = subprocess.check_output(
+            ["sysctl", "-n", "machdep.cpu.brand_string"], text=True, timeout=2,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    generation = re.search(r"Apple M(\d+)", name)
+    return int(generation[1]) < 4 if generation else "Intel" in name

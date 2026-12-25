@@ -2,7 +2,8 @@
 
 > ## ⚠️ Read this before trusting any `V*`
 >
-> **Every verified constraint below describes `main`.** There is an unmerged branch,
+> **V117 covers the opt-in pair implementation on `agent/issue-10`.**
+> The following historical warning concerns measurements of `main`. There is an unmerged branch,
 > `origin/feat/streaming-transcriber`, whose `src/transcriber.py` **contradicts several of them** —
 > it already replaces the VAD pipeline, changes the default ASR model, and writes per-track WAVs
 > (**V49**). `main`'s `src/` is byte-identical to that branch's fork point, so it still applies
@@ -284,6 +285,13 @@ Stated without implementation. Each item is something the product must do, or mu
   `docs/decisions/0018`. They are never selected or downloaded by default. Inference stays
   strictly offline, with no phone-home or cloud fallback.
 
+  **Provisional testing under ADR 0018.** A complete AI-BOM may cite 48 GiB
+  screening with the visible status **not yet confirmed on 16 GB** until the
+  pair passes a video call on a 16 GB M4. Combined app and helper peak must
+  stay below 7 decimal GB. Reject a failed combination at installation and
+  subtitle startup. Explain why, keep speech available and never substitute
+  another backend.
+
   **Where it does not, and why that is not a loophole:** the generative advisor is an
   OpenAI-compatible endpoint the operator supplies, and **R31** keeps this project from asserting
   a vendor there at all. It ships empty, so nothing is chosen on the operator's behalf; applying
@@ -453,6 +461,10 @@ design detail left to whoever implements it.
   what was said — and it stands against both. What its wording also forbade was a second, labelled
   line beside the transcript, which discards nothing and so does not break **R3**. The translation is
   a derived display track: off unless the operator turns it on for that meeting.
+  Offer Traditional Chinese (`zh-TW`), Simplified Chinese (`zh-CN`) and English
+  (`en`) as targets. Explain required local language packs and unsupported glossary
+  settings before startup. Apple Translation requires installed languages and
+  accepts no glossary.
 
   **Amended again later the same day, 2026-12-15, by the operator (`docs/decisions/0017`, rule 2).**
   The sentence this replaces, quoted rather than deleted: *"shown on screen only, and never written
@@ -541,6 +553,7 @@ implementation time is how the template and the form drift apart.
 | 7 | LLM credential 🔒 | `LLM_API_KEY` | no | — |
 | 8 | LLM model name | `LLM_MODEL` | no | Has a default |
 | 9 | ASR model | `ASR_MODEL` | no | Has a default. Persisted rather than per-meeting — see *Decided and closed* |
+| 10 | Local ASR opt-in | `ASR_OPT_IN` | no | Defaults to false. Only an explicitly admitted AI-BOM entry can be enabled after a process restart (ADR 0018). |
 
 Derived and written by the app, not typed as free-form settings fields: `HF_HOME` =
 `<STORAGE_ROOT>/AegisPrompter/models` (**R48**), and `ARCHIVE_AUDIO` = the sticky retention
@@ -3202,6 +3215,43 @@ Verified with Command Line Tools `clang` only — **no Xcode required**.
   sparse-plus-dense** become much less urgent: at the note count this product actually uses, the
   shipped encoder is already right 85% of the time. **Neither should be bought before the real meeting
   says the slot is worth improving at all.**
+
+- **V117 — One of twelve speech and subtitle combinations exceeded the 7 GB limit.**
+  On 2026-12-25, a 48 GiB M4 Pro replayed the same ten minutes of public
+  two-track ASCEND audio for four speech models, three translators and two
+  targets (`zh-CN`, `en`). The [24 measurements](docs/pair-results.md)
+  include driver and helper footprints and exclude Streamlit, OS translation
+  services and a video call. S2T2 peaked at 7.132 and 7.157 decimal GB.
+  S8T1 had the smallest worst peak (2.958 GB). S3T2 had the lowest worst
+  median delay (0.689 s). Paced replay skips idle gaps, so these delays
+  estimate live timing. No run establishes 16 GB video-call performance.
+
+  Separate installation checks staged cached files with fresh receipts for
+  S8T2, S8T1 and S3T2. Each pair translated an English clip through the app
+  and completed 5/5 admitted turns in a 30-second paced `zh-CN` replay.
+  This checks the installed loading path. It does not test fresh downloads
+  or score the meaning of translated speech.
+
+- **V116 — The earlier mixed-turn screen on 48 GiB Apple Silicon did not establish 16 GB readiness.**
+  Measured on 2026-12-24 with 26 authored turns including five skips, seven paired
+  ASR segments and a live voice gate. The [AI-BOM](docs/translation-ai-bom.md)
+  gives the prompts, methods, upstream revisions and limitations. No run satisfies
+  the 16 GB admission requirement. Literal checks can miss semantic errors.
+
+  | Model / mode | TTFT p50/95 ms | Total p50/95 ms | MLX / RSS peak MiB | Swap Δ MiB | ASR p50/95 ms | Paired / control p50/95 |
+  |---|---|---|---|---|---|---|
+  | Hy CPU solo | 63 / 156 | 191 / 326 | 0 / 4370 | 0 | 917 / 945 control | — |
+  | Hy CPU paired | 76 / 219 | 231 / 468 | 2347 / 4404 | 0 | 918 / 937 | 1.00 / 1.02 |
+  | Hy MLX solo | 52 / 71 | 102 / 185 | 2817 / 3420 | 0 | 906 / 916 control | — |
+  | Hy MLX paired | 53 / 964 | 118 / 1909 | 3322 / 3420 | 0 | 984 / 1073 | 1.09 / 1.18 |
+  | OPUS solo | 32 / 57 | 32 / 57 | 0 / 2945 | 0 | 914 / 938 control | — |
+  | OPUS paired | 39 / 61 | 39 / 61 | 2347 / 2976 | 0 | 919 / 931 | 1.00 / 1.02 |
+
+  | Both modes | Literal checks | Mixed | Glossary occurrences | Absent term inserted | Traditional among distinguishing characters |
+  |---|---|---|---|---|---|
+  | Hy CPU | 19/21 | 8/9 | 5/5 | 0/1 | 51/51 |
+  | Hy MLX | 19/21 | 8/9 | 5/5 | 0/1 | 49/50 |
+  | OPUS | 8/21 | 4/9 | 0/5 | 0/1 | 0/35 |
 
 - **V115 — Granite 3.3 2B Instruct (Q4_K_M) translates English turns to Traditional Chinese on CPU
   at a usable speed and an unusable quality, and it barely fits beside a resident Whisper on 16 GB.**

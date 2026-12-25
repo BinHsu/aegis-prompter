@@ -435,7 +435,19 @@ def _preflight():
     return at
 
 
-def test_with_no_local_model_the_panel_says_so_and_offers_no_switch(app_env):
+def _choose_installed_translator(monkeypatch):
+    from dataclasses import replace
+    name = next(name for name, entry in tr.LOCAL_TRANSLATORS.items() if entry.artifact.key == "T2")
+    row = replace(tr.LOCAL_TRANSLATORS[name], installed=lambda: True, load=FakeBackend)
+    monkeypatch.setitem(tr.LOCAL_TRANSLATORS, name, row)
+    at = _preflight()
+    assert at.selectbox(key="pf_translator").value is None
+    at.selectbox(key="pf_translator").select(name).run()
+    return at
+
+
+def test_with_no_local_model_the_panel_says_so_and_offers_no_switch(app_env, monkeypatch):
+    monkeypatch.setattr(tr, "LOCAL_TRANSLATORS", {})
     at = _preflight()
     assert not at.exception
     assert [t for t in at.checkbox if "Translate this meeting" in t.label] == []
@@ -447,8 +459,7 @@ def test_with_no_local_model_the_panel_says_so_and_offers_no_switch(app_env):
 
 def test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it(app_env,
                                                                                  monkeypatch):
-    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
-    at = _preflight()
+    at = _choose_installed_translator(monkeypatch)
     switch = [c for c in at.checkbox if c.label == "Translate this meeting"][0]
     assert switch.value is False
     assert [c for c in at.checkbox if "Also translate Speaker" in c.label] == []
@@ -456,7 +467,7 @@ def test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it(a
 
     switch.set_value(True).run()
     target = [s for s in at.selectbox if s.label == "Target language"][0]
-    assert target.options == ["Traditional Chinese", "English"] and target.value == "Traditional Chinese"
+    assert target.options == ["Traditional Chinese", "English", "Simplified Chinese"] and target.value == "Traditional Chinese"
     speaker = [c for c in at.checkbox if "Also translate Speaker" in c.label][0]
     assert speaker.value is False
     assert [t for t in at.text_area if "Glossary" in t.label]
@@ -469,8 +480,7 @@ def test_with_a_backend_the_switch_is_off_by_default_and_the_rest_waits_for_it(a
 
 
 def test_a_bad_glossary_line_is_reported_and_start_is_still_available(app_env, monkeypatch):
-    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
-    at = _preflight()
+    at = _choose_installed_translator(monkeypatch)
     [c for c in at.checkbox if c.label == "Translate this meeting"][0].set_value(True).run()
     [t for t in at.text_area if "Glossary" in t.label][0].set_value("good = 好\nbroken").run()
     assert any("line 2" in w.value and "left out" in w.value for w in at.warning)
@@ -479,8 +489,7 @@ def test_a_bad_glossary_line_is_reported_and_start_is_still_available(app_env, m
 
 def test_pressing_start_clears_the_choices_and_writes_nothing_about_translation_to_dotenv(
         app_env, monkeypatch):
-    monkeypatch.setattr(tr, "local_backend_status", lambda settings=None: (True, ""))
-    at = _preflight()
+    at = _choose_installed_translator(monkeypatch)
     [c for c in at.checkbox if c.label == "Translate this meeting"][0].set_value(True).run()
     [c for c in at.checkbox if "Also translate Speaker" in c.label][0].set_value(True).run()
     assert at.session_state["pf_translate"] is True and at.session_state["pf_translate_speaker"]
@@ -764,3 +773,93 @@ def test_the_stopped_and_evicted_chips_say_so():
     assert "Not translated — left the live window" in out
     out = _render({**BASE, "translation_status": tr.STATUS_EXCLUDED})
     assert "turn-chip" not in out and "turn-translation" not in out      # an unselected track: no chip
+
+
+def test_menu_requires_explicit_local_choice_and_never_substitutes(app_env, monkeypatch):
+    installed = MagicMock(return_value=False)
+    factory = MagicMock(return_value=FakeBackend())
+    row = tr.LocalTranslator("Example", "China", "MIT", "2 GB", "install example",
+                             installed, factory, glossary=False)
+    monkeypatch.setattr(tr, "LOCAL_TRANSLATORS", {"example": row})
+    at = _preflight()
+    picker = at.selectbox(key="pf_translator")
+    assert picker.value is None
+    assert all(s in picker.options[1] for s in ("China", "MIT", "2 GB", "no glossary",
+                                               "not yet confirmed on 16 GB"))
+    picker.select_index(1).run()
+    assert any("install example" in code.value for code in at.code)
+    request = tr.TranslationSettings(enabled=True, translator="example")
+    assert tr.build_local_backend(request) is None
+    installed.return_value = True
+    at.run()
+    at.checkbox(key="pf_translate").check().run()
+    assert not at.exception
+    assert not any("Glossary" in box.label for box in at.text_area)
+    assert tr.build_local_backend(tr.TranslationSettings(enabled=True)) is None
+    factory.assert_not_called()
+    assert tr.build_local_backend(request) is factory.return_value
+
+
+def test_selected_apple_install_appears_without_a_glossary(app_env, monkeypatch):
+    import json
+    from pathlib import Path
+    at = _preflight()
+    picker = at.selectbox(key="pf_translator")
+    assert picker.value is None and picker.options[0] == "Off"
+    name = next(name for name, row in tr.LOCAL_TRANSLATORS.items() if row.artifact.key == "T1")
+    entry = tr.LOCAL_TRANSLATORS[name]
+    picker.select(name).run()
+    assert any("install_pair.py T1" in item.value for item in at.code)
+    assert not any(c.label == "Translate this meeting" for c in at.checkbox)
+    assert tr.build_local_backend(tr.TranslationSettings(enabled=True, translator=name)) is None
+    path = entry.artifact.path()
+    assert path.is_relative_to(Path(app_env["tmp"]).resolve())
+    path.mkdir(parents=True)
+    (path / entry.artifact.filename).write_bytes(b"synthetic")
+    (path / "installation.json").write_text(json.dumps(entry.artifact.receipt(path)))
+    at.run()
+    at.checkbox(key="pf_translate").check().run()
+    at.selectbox(key="pf_translate_target").select("Simplified Chinese").run()
+    assert not at.exception
+    assert not any("Glossary" in box.label for box in at.text_area)
+    assert at.selectbox(key="pf_translate_target").value == "Simplified Chinese"
+    assert tr.build_local_backend(tr.TranslationSettings(
+        enabled=True, translator=name, glossary=[{"source": "a", "target": "b"}])) is None
+
+
+def test_pair_over_budget_refused_for_the_actual_warmed_speech_model(state, monkeypatch):
+    monkeypatch.delenv("ASR_MODEL", raising=False)
+    state.transcriber_me.model_path = "CohereLabs/cohere-transcribe-2.0"
+    state.translation_backend_factory = MagicMock()
+    assert state.start_recording(enable_rag=False, translation_settings={
+        "enabled": True, "translator": "T2 Gemma 4 E2B Q4_0", "target_language": "en"})
+    assert state.is_running and state.translation_service is None
+    assert "7.16 GB" in state.translation_notice
+    state.translation_backend_factory.assert_not_called()
+    state.stop_recording()
+
+
+def test_over_budget_preflight_explains_refusal_and_leaves_start_enabled(app_env):
+    config = bootstrap.read_settings()
+    config.update(ASR_MODEL="CohereLabs/cohere-transcribe-2.0", ASR_OPT_IN="true")
+    bootstrap.write_settings(config)
+    at = _preflight()
+    at.selectbox(key="pf_translator").select("T2 Gemma 4 E2B Q4_0").run()
+    assert not at.exception
+    assert any("7.16 GB" in warning.value for warning in at.warning)
+    assert not any(c.label == "Translate this meeting" for c in at.checkbox)
+    assert not at.button(key="pf_start_capture").disabled
+
+
+def test_programmatic_factory_refuses_pair_without_replacing_either_model(monkeypatch):
+    from dataclasses import replace
+    factory = MagicMock(return_value=FakeBackend())
+    name = "T2 Gemma 4 E2B Q4_0"
+    row = replace(tr.LOCAL_TRANSLATORS[name], installed=lambda: True, load=factory)
+    monkeypatch.setitem(tr.LOCAL_TRANSLATORS, name, row)
+    monkeypatch.setenv("ASR_MODEL", "CohereLabs/cohere-transcribe-2.0")
+    settings = tr.TranslationSettings(enabled=True, translator=name)
+    assert tr.build_local_backend(settings) is None
+    factory.assert_not_called()
+    monkeypatch.setenv("ASR_MODEL", "CohereLabs/cohere-transcribe-2.0-nano")
+    assert tr.build_local_backend(settings) is factory.return_value

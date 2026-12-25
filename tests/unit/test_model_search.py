@@ -58,7 +58,7 @@ def test_a_disqualified_vendor_id_gets_no_backend_of_its_own():
     and it still answers `whisper` for any id, including a removed one — that is what makes the id
     fall through to a backend rather than to a `KeyError`. Whether it may actually be loaded is
     `disqualified_reason`, tested directly below, and enforced in `resolve_backend`."""
-    assert model_search.family_for("Qwen/Qwen3-ASR-0.6B")["id"] == "whisper"
+    assert model_search.family_for("Qwen/Qwen3-ASR-1.7B")["id"] == "whisper"
     assert all(family["id"] != "qwen" for family in model_search.FAMILIES)
 
 
@@ -71,7 +71,7 @@ def test_the_removed_family_is_refused_by_name_rather_than_failing_inside_mlx():
 
     The reason has to be in the message. "Not supported" sends someone hunting for a bug; **R50**
     tells them it was removed on purpose and that no amount of debugging brings it back."""
-    reason = model_search.disqualified_reason("Qwen/Qwen3-ASR-0.6B")
+    reason = model_search.disqualified_reason("Qwen/Qwen3-ASR-1.7B")
     assert reason is not None
     assert "R50" in reason and "0012" in reason
     assert model_search.disqualified_reason("qwen/anything") is not None

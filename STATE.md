@@ -9,19 +9,35 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## Local subtitles and speech models — 2026-12-25
+
+All [24 replay rows](docs/pair-results.md) are complete (**V117**). The
+[recommended pairs](docs/local-pair-setup.md) are S8T2 for accuracy, S8T1
+for memory and S3T2 for speed without Chinese-origin models. Their delays
+are paced estimates. S2T2 exceeded the 7 GB limit and is blocked. Whisper
+remains the default. Translation starts off for each meeting.
+
+**Next** — repeat the [video-call check](docs/pair-replay.md) on a 16 GB M4
+and verify both live subtitle directions in the UI. Until then, keep
+the optional models labelled **not yet confirmed on 16 GB** under **R50**
+and ADR 0018. Check mixed turns and script consistency with human listeners.
+
+The December 17 and 15 sections below are historical snapshots. Their
+model availability and pending selection steps predate **V117**.
+
 ## 🌐 Bilingual subtitles, phase 2 — Granite tried on CPU, **not to be shipped** — 2026-12-17
 
 The pinned Granite model loaded and streamed on CPU, but one turn reversed the meaning.
 Memory use beside resident Whisper came within 38.31 MiB of the
 swap abort threshold. Measurements and their limits are **V115**.
 
-- The trial adapter and opt-in setting have been withdrawn. No backend is wired.
-- Implement the opt-in configuration and AI-BOM disclosure from `docs/decisions/0018`
-  before admitting any opt-in model. The current ASR origin checks still apply.
-- Next, screen the Helsinki EN↔ZH pair with CTranslate2 using public metadata only.
-  The Gate 3 amendment is pending approval. Downloads and trials need separate authorization.
-- **Not measured:** translation during active ASR, live audio, a real meeting, or the pre-flight
-  switch and running view driven with this model.
+- The trial Granite adapter and opt-in setting have been withdrawn.
+- Keep the [translation](docs/translation-ai-bom.md) and [speech](docs/asr-ai-bom.md)
+  inventories synchronized with the provisional registry.
+- **V116** screened the Helsinki pair and Hy-MT2 beside active Whisper on a 48 GiB
+  host. Review mixed-turn meaning and script consistency before retesting on 16 GB.
+  TranslateGemma remains gated.
+- Live audio, a real meeting and translation during a live UI session remain unmeasured.
 
 The phase 1 section below is kept as written on 2026-12-15 and describes the state before the trial.
 
