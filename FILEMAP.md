@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1594 lines
+### `src/app.py` — 1596 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L44)
@@ -70,7 +70,7 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `_reset_translation_controls()` (L1140)
 - `_render_translation_controls()` (L1146)
 - `render_preflight()` (L1216)
-- `_running_live_panes()` (L1503)
+- `_running_live_panes()` (L1505)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -239,20 +239,20 @@ Explicit app installs only. A benchmark cache cannot confer admission or opt-in.
   - `verify()`
   - `load()`
 
-### `src/local_subtitles.py` — 77 lines
+### `src/local_subtitles.py` — 108 lines
 
 Optional offline subtitle engines. No model or package imports during preflight.
 
-- `class Apple` (L7)
+- `class Apple` (L9)
   - `read()`
   - `translate()`
   - `close()`
-- `prompt()` (L49)
-- `class GGUF` (L59)
+- `prompt()` (L77)
+- `class GGUF` (L87)
   - `translate()`
   - `close()`
 
-### `src/model_search.py` — 333 lines
+### `src/model_search.py` — 337 lines
 
 Whether a configured model still exists, and a prompt for finding a replacement.
 
@@ -268,7 +268,8 @@ Whether a configured model still exists, and a prompt for finding a replacement.
 - `speech_option()` (L262)
 - `speech_label()` (L274)
 - `speech_installation()` (L285)
-- `unsupported_chip()` (L319)
+- `unsupported_configuration()` (L319)
+- `unsupported_chip()` (L323)
 
 ### `src/postmeeting.py` — 336 lines
 
@@ -573,7 +574,7 @@ Unit tests for ASR bake-off helpers (tmp_path only — no real fixtures/asr audi
 - `test_score_nonspeech_texts_separates_model_from_filter()` (L59)
 - `test_looks_traditional_chinese()` (L75)
 
-### `tests/unit/test_asr_registry.py` — 233 lines
+### `tests/unit/test_asr_registry.py` — 245 lines
 
 Local ASR admission, restart, loader and disclosure contracts.
 
@@ -585,9 +586,10 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_archive_before_cold_start()` (L103)
 - `test_local_language_adapter()` (L150)
 - `test_speech_menu_installation()` (L161)
-- `test_chip_requirement()` (L175)
-- `test_reviewed_speech_only_loads_from_verified_opt_in()` (L187)
-- `test_compact_speech_options_keep_capacity_and_provenance()` (L221)
+- `test_optional_models_only_require_m4()` (L174)
+- `test_chip_requirement()` (L187)
+- `test_reviewed_speech_only_loads_from_verified_opt_in()` (L199)
+- `test_compact_speech_options_keep_capacity_and_provenance()` (L233)
 
 ### `tests/unit/test_audio_archive.py` — 319 lines
 
@@ -740,21 +742,26 @@ Warm-up must not hold the lock that singleton construction needs.
 - `test_the_construction_lock_and_the_state_lock_are_different_objects()` (L87)
 - `test_start_recording_refuses_before_warm_up()` (L93)
 
-### `tests/unit/test_install_pair.py` — 200 lines
+### `tests/unit/test_install_pair.py` — 258 lines
 
 Pinned app installation and local adapter tests with synthetic files only.
 
-- `test_unsupported_ids_refused_before_fetch()` (L16)
-- `test_staging_and_file_integrity()` (L21)
-- `test_wrong_source_pin_and_unsafe_paths_fail_closed()` (L44)
-- `test_pinned_speech_requires_opt_in_and_matches_revision()` (L54)
-- `test_apple_preserves_target_and_rejects_glossary()` (L67)
-- `test_gguf_uses_screened_prompt_and_cpu_only()` (L81)
-- `test_translator_pins_and_disclosures_match_installer()` (L99)
-- `test_pair_refused_before_any_setup()` (L119)
-- `test_cpu_loader_requires_exact_source_and_disables_both_forced_switches()` (L131)
-- `test_fast_load_and_strict_recheck()` (L144)
-- `test_legacy_receipt_upgrade_requires_matching_hashes()` (L182)
+- `test_unsupported_ids_refused_before_fetch()` (L17)
+- `test_staging_and_file_integrity()` (L22)
+- `test_wrong_source_pin_and_unsafe_paths_fail_closed()` (L45)
+- `test_pinned_speech_requires_opt_in_and_matches_revision()` (L55)
+- `apple_process()` (L68)
+- `test_apple_preserves_target_and_rejects_glossary()` (L77)
+- `test_apple_probes_selected_target_before_start()` (L89)
+- `test_apple_turn_error_keeps_helper_alive()` (L103)
+- `test_apple_reaps_stuck_helper_once_and_preserves_error()` (L115)
+- `test_gguf_rejects_truncated_translation()` (L129)
+- `test_gguf_uses_screened_prompt_and_cpu_only()` (L139)
+- `test_translator_pins_and_disclosures_match_installer()` (L157)
+- `test_pair_refused_before_any_setup()` (L177)
+- `test_cpu_loader_requires_exact_source_and_disables_both_forced_switches()` (L189)
+- `test_fast_load_and_strict_recheck()` (L202)
+- `test_legacy_receipt_upgrade_requires_matching_hashes()` (L240)
 
 ### `tests/unit/test_knowledge_store.py` — 229 lines
 
@@ -1491,13 +1498,13 @@ Populate a Hugging Face cache entry with curl, because Python cannot reach the H
 
 - `curl()` (L34)
 
-### `tools/install_cpu_loader.py` — 62 lines
+### `tools/install_cpu_loader.py` — 73 lines
 
 Build the optional pinned CPU-only GGUF loader in the active app virtual environment.
 
-- `cpu_config()` (L15)
-- `prepare()` (L25)
-- `main()` (L37)
+- `cpu_config()` (L24)
+- `prepare()` (L34)
+- `main()` (L46)
 
 ### `tools/install_pair.py` — 147 lines
 

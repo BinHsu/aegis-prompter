@@ -22,7 +22,7 @@ an alternative automatically.
 ## Implementation and verification
 
 - T1 compiles the [Swift helper](../tools/apple_translation.swift), source
-  SHA-256 `8012f98bf10cc3487a5e76b7185d7f03b4d908c026088c8357daaba7e0ec4515`.
+  SHA-256 `b1dce0179148a089daab3b18e6db752c54a0cae55f28ed8c00ebf1a2ab3712f8`.
   The installed-source API checks language availability before use. The
   helper never asks the OS to download languages. It takes no glossary.
   Language assets follow the host OS and cannot be pinned independently.

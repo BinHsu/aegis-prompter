@@ -33,8 +33,9 @@ S2 with T2 is blocked because it exceeded 7 GB. Use T1 or T6 with S2.
 
 ## Quick path — Apple Translation (T1), no manual compilation
 
-On macOS 26 or later, download English and Simplified Chinese in the
-system language settings. Add Traditional Chinese if you need it. These
+On macOS 26 or later, download English and the selected Chinese language
+in system language settings. For English output, install Simplified Chinese.
+Reinstall T1 after upgrading to the target-aware helper. These
 language packs are the only translation data needed. Apple Translation
 doesn't support a glossary.
 

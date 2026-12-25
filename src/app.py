@@ -1181,8 +1181,8 @@ def _render_translation_controls():
         st.code(install, language="text")
         return None
     if entry.artifact and entry.artifact.key == "T1":
-        st.caption("Download English and Simplified Chinese in macOS before Start. "
-                   "Traditional Chinese also needs its own language pack. No glossary.")
+        st.caption("Install English and the selected Chinese language in macOS before Start. "
+                   "For English output, install Simplified Chinese. No glossary.")
     on = st.checkbox("Translate this meeting", value=False, key="pf_translate")
     st.caption("Optional and off every meeting. Adds a machine-translated second line under "
                "each turn; the transcript itself is never changed. A separate bilingual copy, "
@@ -1345,10 +1345,12 @@ def render_preflight():
                         st.caption(f"{result['ms']:.0f} ms · unverified, and never safe to read "
                                    f"aloud without checking it")
 
-    unsupported = model_search.unsupported_chip()
-    if unsupported:
-        st.error("This Mac is unsupported. Apple M4 or newer is required.")
     translation_arming = _render_translation_controls()
+    unsupported = model_search.unsupported_configuration(
+        bootstrap.resolved_model(settings, "ASR_MODEL"), bool(translation_arming))
+    if unsupported:
+        st.error("Optional speech models and translation require Apple M4 or newer. "
+                 "Choose Whisper and turn translation off to start capture.")
 
     st.markdown("---")
 

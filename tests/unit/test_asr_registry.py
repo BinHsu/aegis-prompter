@@ -170,6 +170,18 @@ def test_speech_menu_installation(stack, tmp_path):
     assert "Cached" in catalog.speech_installation(MODEL, tmp_path)
 
 
+@pytest.mark.parametrize("generation", [1, 2, 3, 4])
+def test_optional_models_only_require_m4(monkeypatch, generation):
+    import subprocess
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "check_output", lambda *a, **kw: f"Apple M{generation}")
+    whisper = "mlx-community/whisper-large-v3-turbo"
+    optional = next(iter(catalog.LOCAL_ASR))
+    assert not catalog.unsupported_configuration(whisper, False)
+    for model, translating in [(optional, False), (optional, True), (whisper, True)]:
+        assert catalog.unsupported_configuration(model, translating) is (generation < 4)
+
+
 @pytest.mark.parametrize("name,unsupported", [("Apple M3 Max", True), ("Apple M4", False),
                                               ("Apple M5 Pro", False), ("Intel", True)])
 def test_chip_requirement(monkeypatch, name, unsupported):

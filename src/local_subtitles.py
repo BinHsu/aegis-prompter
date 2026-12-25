@@ -1,29 +1,39 @@
 """Optional offline subtitle engines. No model or package imports during preflight."""
+from contextlib import suppress
 import json
 import select
 import subprocess
+import time
 
 
 class Apple:
     supports_mixed = True
 
-    def __init__(self, path):
-        self.process = subprocess.Popen([str(path)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                        text=True, encoding="utf8")
+    def __init__(self, path, target):
+        self.process = subprocess.Popen([str(path), target], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         try:
             if self.read().get("status") != "ready":
-                raise RuntimeError("Apple languages unavailable")
+                raise RuntimeError(f"Apple languages unavailable for {target}")
         except Exception:
             self.close()
             raise
 
     def read(self):
-        if not select.select([self.process.stdout], [], [], 8)[0]:
-            raise TimeoutError("Apple helper timed out")
-        response = json.loads(self.process.stdout.readline())
-        if "error" in response:
-            raise RuntimeError("Apple translation unavailable")
+        # A partial line must not turn the readiness timeout into a blocking readline.
+        deadline = time.monotonic() + 8
+        data = bytearray()
+        while not data.endswith(b"\n"):
+            remaining = deadline - time.monotonic()
+            if remaining <= 0 or not select.select([self.process.stdout], [], [], remaining)[0]:
+                raise TimeoutError("Apple helper timed out")
+            chunk = self.process.stdout.read1(65536)
+            if not chunk:
+                raise EOFError("Apple helper closed output")
+            data.extend(chunk)
+        response = json.loads(data)
+        if not isinstance(response, dict):
+            raise ValueError("Invalid Apple helper response")
         return response
 
     def translate(self, text, target, glossary):
@@ -31,19 +41,37 @@ class Apple:
             raise ValueError("Apple Translation has no glossary")
         if target not in ("en", "zh-CN", "zh-TW"):
             raise ValueError("Invalid target")
-        self.process.stdin.write(json.dumps(dict(text=text, target=target)) + "\n")
-        self.process.stdin.flush()
+        if self.process is None:
+            raise RuntimeError("Apple helper closed")
+        request = json.dumps(dict(text=text, target=target)) + "\n"
         try:
-            return self.read()["text"]
-        except Exception:
-            # A late result must never be interpreted as the next turn's translation.
+            self.process.stdin.write(request.encode())
+            self.process.stdin.flush()
+            response = self.read()
+            if not isinstance(response.get("error"), str):
+                if not isinstance(response.get("text"), str):
+                    raise ValueError("Invalid Apple helper response")
+                return response["text"]
+        except (OSError, EOFError, ValueError):
+            # Never interpret a late or malformed result as the next translation.
             self.close()
             raise
+        raise RuntimeError("Apple translation unavailable")
 
     def close(self):
-        self.process.stdin.close()
-        self.process.stdout.close()
-        self.process.wait(timeout=5)
+        process, self.process = self.process, None
+        if process is None:
+            return
+        for pipe in (process.stdin, process.stdout):
+            with suppress(OSError):
+                pipe.close()
+        for stop in (None, process.terminate, process.kill):
+            if stop:
+                with suppress(OSError):
+                    stop()
+            with suppress(subprocess.TimeoutExpired, OSError):
+                process.wait(timeout=1)
+                return
 
 
 def prompt(row):
@@ -71,7 +99,10 @@ class GGUF:
         instruction = prompt(dict(text=text, target=target, glossary=terms))
         result = self.model.create_chat_completion(
             messages=[{"role": "user", "content": instruction}], temperature=0, max_tokens=96)
-        return result["choices"][0]["message"]["content"] or ""
+        choice = result["choices"][0]
+        if choice.get("finish_reason") == "length":
+            raise RuntimeError("Translation truncated at the token limit")
+        return choice["message"]["content"] or ""
 
     def close(self):
         self.model.close()

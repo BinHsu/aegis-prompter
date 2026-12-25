@@ -311,7 +311,7 @@ class LocalTranslator:
     memory: str
     install: str
     installed: Callable[[], bool]
-    load: Callable[[], TranslatorBackend]
+    load: Callable[[str], TranslatorBackend]
     glossary: bool = True
     artifact: Artifact | None = None
 
@@ -329,7 +329,7 @@ def _reviewed_translator(spec, maker, country, license, memory, glossary=True):
 
 LOCAL_TRANSLATORS: dict[str, LocalTranslator] = {
     "T1 Apple Translation": _reviewed_translator(
-        Artifact("T1", "8012f98bf10cc3487a5e76b7185d7f03b4d908c026088c8357daaba7e0ec4515",
+        Artifact("T1", "b1dce0179148a089daab3b18e6db752c54a0cae55f28ed8c00ebf1a2ab3712f8",
                  "apple_translation"),
         "Apple", "USA", "macOS", "33 MB driver + helper, OS services excluded", glossary=False),
     "T2 Gemma 4 E2B Q4_0": _reviewed_translator(
@@ -384,7 +384,7 @@ def build_local_backend(settings=None):
     entry = LOCAL_TRANSLATORS.get(settings.translator)
     if not entry or not entry.installed() or (settings.glossary and not entry.glossary):
         return None
-    return entry.load()
+    return entry.load(settings.target_language)
 
 
 # ---- The derived bilingual companion: history/Meeting_<id>.bilingual.md ----

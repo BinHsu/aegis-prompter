@@ -18,37 +18,36 @@ func serve() async throws {
     let english = Locale.Language(identifier: "en")
     let chinese = Locale.Language(identifier: "zh-Hans")
     let availability = LanguageAvailability()
-    guard await availability.status(from: english, to: chinese) == .installed,
-          await availability.status(from: chinese, to: english) == .installed else {
-        try reply(["error": "Install English and Simplified Chinese in macOS first"])
-        return
-    }
-    let toEnglish = TranslationSession(installedSource: chinese, target: english)
-    let toChinese = TranslationSession(installedSource: english, target: chinese)
     let traditional = Locale.Language(identifier: "zh-Hant")
-    var toTraditional: TranslationSession?
+    // The offline screen sends both directions. The app selects one per meeting.
+    let targets = CommandLine.arguments.count == 1
+        ? ["en", "zh-CN"] : Array(CommandLine.arguments.dropFirst())
+    var sessions: [String: TranslationSession] = [:]
+    for target in targets {
+        let source = target == "en" ? chinese : english
+        let destination: Locale.Language
+        switch target {
+        case "en": destination = english
+        case "zh-CN": destination = chinese
+        case "zh-TW": destination = traditional
+        default:
+            try reply(["error": "Unsupported target"])
+            return
+        }
+        guard await availability.status(from: source, to: destination) == .installed else {
+            try reply(["error": "Required language packs unavailable"])
+            return
+        }
+        sessions[target] = TranslationSession(installedSource: source, target: destination)
+    }
     try reply(["status": "ready"])
     while let line = readLine() {
         do {
             let request = try JSONDecoder().decode(Request.self, from: Data(line.utf8))
-            if request.target == "zh-TW" {
-                if toTraditional == nil,
-                   await availability.status(from: english, to: traditional) == .installed {
-                    toTraditional = TranslationSession(installedSource: english, target: traditional)
-                }
-                guard let session = toTraditional else {
-                    try reply(["error": "Install Traditional Chinese first"])
-                    continue
-                }
-                let response = try await session.translate(request.text)
-                try reply(["text": response.targetText])
-                continue
-            }
-            guard request.target == "zh-CN" || request.target == "en" else {
+            guard let session = sessions[request.target] else {
                 try reply(["error": "Unsupported target"])
                 continue
             }
-            let session = request.target == "en" ? toEnglish : toChinese
             let response = try await session.translate(request.text)
             try reply(["text": response.targetText])
         } catch {

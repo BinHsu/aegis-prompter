@@ -103,12 +103,12 @@ class Artifact:
             Path(tmp.name).replace(receipt)
         return folder
 
-    def load(self):
+    def load(self, target):
         """Load the selected translator locally, never substituting a different engine."""
         from local_subtitles import Apple, GGUF
         path = self.verify() / self.filename
         if self.key == "T1":
-            return Apple(path)
+            return Apple(path, target)
         if self.key in ("T2", "T3", "T4", "T6", "T7"):
             return GGUF(path)
         raise ValueError("Unsupported translator")

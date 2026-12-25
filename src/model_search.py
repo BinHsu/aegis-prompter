@@ -316,6 +316,10 @@ def speech_installation(model_id, home):
     return "Not installed. " + shlex.join(cmd)
 
 
+def unsupported_configuration(model_id, translating):
+    return (model_id in LOCAL_ASR or translating) and unsupported_chip()
+
+
 def unsupported_chip():
     """Report known unsupported Macs. Do not guess a generation on probe failure."""
     import subprocess

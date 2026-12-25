@@ -2,6 +2,7 @@
 from dataclasses import replace
 import io
 import json
+import subprocess
 import sys
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -64,18 +65,75 @@ def test_pinned_speech_requires_opt_in_and_matches_revision(monkeypatch):
     assert not replace(row, revision="a"*40).complete()
 
 
-def test_apple_preserves_target_and_rejects_glossary(monkeypatch):
+def apple_process(monkeypatch, *frames):
     import local_subtitles
-    proc = Mock(stdin=io.StringIO(), stdout=io.StringIO('{"status":"ready"}\n{"text":"ok"}\n'))
+    proc = Mock(stdin=io.BytesIO())
+    proc.stdout.read1.side_effect = frames
     monkeypatch.setattr(local_subtitles.subprocess, "Popen", Mock(return_value=proc))
     monkeypatch.setattr(local_subtitles.select, "select", lambda *a: ([proc.stdout], [], []))
-    engine = Apple("test")
+    return proc
+
+
+def test_apple_preserves_target_and_rejects_glossary(monkeypatch):
+    proc = apple_process(monkeypatch, b'{"status":"ready"}\n', b'{"text":"ok"}\n')
+    engine = Apple("test", "zh-TW")
     assert engine.translate("source", "zh-TW", ()) == "ok"
     assert json.loads(proc.stdin.getvalue()) == {"target": "zh-TW", "text": "source"}
     with pytest.raises(ValueError):
         engine.translate("source", "zh-TW", [{"source": "a", "target": "b"}])
     engine.close()
     proc.wait.assert_called_once()
+
+
+@pytest.mark.parametrize("target", ["zh-TW", "zh-CN", "en"])
+def test_apple_probes_selected_target_before_start(monkeypatch, tmp_path, target):
+    proc = apple_process(monkeypatch, b'{"error":"missing language pack"}\n')
+    tr = installer.translation
+    name = "T1 Apple Translation"
+    row = tr.LOCAL_TRANSLATORS[name]
+    monkeypatch.setitem(tr.LOCAL_TRANSLATORS, name, replace(row, installed=lambda: True))
+    monkeypatch.setattr(Artifact, "verify", lambda self: tmp_path)
+    settings = tr.TranslationSettings(enabled=True, translator=name, target_language=target)
+    with pytest.raises(RuntimeError, match=target):
+        tr.build_local_backend(settings)
+    assert subprocess.Popen.call_args.args[0] == [str(tmp_path / row.artifact.filename), target]
+    proc.wait.assert_called_once()
+
+
+def test_apple_turn_error_keeps_helper_alive(monkeypatch):
+    proc = apple_process(monkeypatch, b'{"status":"ready"}\n', b'{"error":"failed"}\n',
+                         b'{"text":', b'"ok"}\n')
+    engine = Apple("test", "zh-TW")
+    with pytest.raises(RuntimeError, match="translation unavailable"):
+        engine.translate("first", "zh-TW", ())
+    proc.wait.assert_not_called()
+    assert engine.translate("second", "zh-TW", ()) == "ok"
+    subprocess.Popen.assert_called_once()
+    engine.close()
+
+
+def test_apple_reaps_stuck_helper_once_and_preserves_error(monkeypatch):
+    proc = apple_process(monkeypatch, b'{"status":"ready"}\n', b'{"text":', b'')
+    proc.wait.side_effect = [subprocess.TimeoutExpired("helper", 1),
+                             subprocess.TimeoutExpired("helper", 1), 0]
+    engine = Apple("test", "en")
+    with pytest.raises(EOFError):
+        engine.translate("first", "en", ())
+    engine.close()
+    proc.terminate.assert_called_once()
+    proc.kill.assert_called_once()
+    assert proc.wait.call_count == 3
+    assert all(0 < call.kwargs["timeout"] <= 5 for call in proc.wait.call_args_list)
+
+
+def test_gguf_rejects_truncated_translation(monkeypatch):
+    llama = Mock()
+    llama.return_value.create_chat_completion.return_value = {
+        "choices": [{"finish_reason": "length", "message": {"content": "partial"}}]}
+    monkeypatch.setitem(sys.modules, "llama_cpp", SimpleNamespace(
+        Llama=llama, llama_supports_gpu_offload=lambda: False))
+    with pytest.raises(RuntimeError, match="truncated"):
+        GGUF("fixture.gguf").translate("source", "zh-CN", ())
 
 
 def test_gguf_uses_screened_prompt_and_cpu_only(monkeypatch):
