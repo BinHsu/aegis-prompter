@@ -4,6 +4,9 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Opt-in full-app playback diagnostics compare per-track callback timing and finalized WAV frames with Speaker input, translation and Streamlit live refresh independently controlled.
+
 ### Changed
 - Reviewed weights now load with file list, size and timestamp checks.
   Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)

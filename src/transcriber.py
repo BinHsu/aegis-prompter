@@ -173,12 +173,31 @@ def release_models():
     return freed
 
 
+class PlaybackWindow:
+    """One shared monotonic interval per diagnostic session, marked by the player."""
+
+    def __init__(self):
+        self.start_s = self.end_s = None
+
+    def begin(self):
+        self.start_s = time.monotonic()
+
+    def end(self):
+        self.end_s = time.monotonic()
+
+    def contains(self, arrival):
+        return (self.start_s is not None and self.start_s <= arrival
+                and (self.end_s is None or arrival < self.end_s))
+
+
 class CaptureClock:
     """One callback writer per stream. Only workers format and log warnings."""
 
     def __init__(self, rate):
         self.rate = rate
         self.expected_adc = None
+        self.callbacks = 0
+        self.first_s = self.last_s = None
         self.frames = 0
         self.gaps = 0
         self.missing_frames = 0
@@ -186,7 +205,11 @@ class CaptureClock:
         self.invalid = 0
         self.status_counts = {}
 
-    def observe(self, frames, time_info, status):
+    def observe(self, frames, time_info, status, arrival=None):
+        if not self.callbacks:
+            self.first_s = arrival
+        self.last_s = arrival
+        self.callbacks += 1
         # ADC timestamps describe the first sample, regardless of callback scheduling.
         adc = getattr(time_info, "inputBufferAdcTime", None)
         if adc is None or not math.isfinite(adc):
@@ -204,13 +227,24 @@ class CaptureClock:
             self.expected_adc = adc + frames / self.rate
         self.frames += frames
         if status:
-            flags = str(status)
-            self.status_counts[flags] = self.status_counts.get(flags, 0) + 1
+            # Fixed vocabulary, even when multiple PortAudio flags arrive together.
+            for flag in ("input_overflow", "input_underflow", "output_overflow",
+                         "output_underflow", "priming_output"):
+                if getattr(status, flag, False):
+                    self.status_counts[flag] = self.status_counts.get(flag, 0) + 1
+
+    def totals(self):
+        return dict(callbacks=self.callbacks, frames=self.frames,
+                    first_s=self.first_s, last_s=self.last_s,
+                    adc_gaps=self.gaps, missing_frames=self.missing_frames,
+                    reversals=self.backward, unavailable=self.invalid,
+                    flags=self.status_counts.copy())
 
     def warning(self):
         if not (self.gaps or self.backward or self.invalid or self.status_counts):
             return ""
-        flags = ", ".join(f"{name} x{count}" for name, count in self.status_counts.copy().items())
+        flags = ", ".join(f"{name.replace('_', ' ')} x{count}"
+                          for name, count in self.status_counts.copy().items())
         return (f"Capture incomplete or unverified: {self.frames} frames delivered, "
                 f"{self.gaps} ADC gaps, estimated {self.missing_frames} missing frames "
                 f"({self.missing_frames / self.rate:.4f} s), {self.backward} backward jumps, "
@@ -260,6 +294,8 @@ class Transcriber:
         # WebRTCVAD requires 16000Hz, blocks must be 10, 20, or 30ms
         self.sample_rate = 16000
         self.capture_clock = CaptureClock(self.sample_rate)
+        self.decodes = self.audio_drops = 0
+        self.playback_window = None
         self.block_size = int(self.sample_rate * 0.03) # 480 frames = 30ms
 
         # Neural Voice Filter: 0-3 severity. 3 is strictest (filters out typing/ambient noise).
@@ -307,7 +343,11 @@ class Transcriber:
         if not self.is_running:
             return
 
-        self.capture_clock.observe(frames, time_info, status)
+        window = self.playback_window
+        arrival = time.monotonic() if window is not None else None
+        self.capture_clock.observe(frames, time_info, status, arrival)
+        if window is not None and window.contains(arrival):
+            self.playback_clock.observe(frames, time_info, status, arrival)
 
         # Convert to WebRTCVAD 16-bit PCM Mono
         audio_int16 = (indata[:, 0] * 32767).astype(np.int16)
@@ -334,7 +374,7 @@ class Transcriber:
             self.audio_queue.put_nowait((audio_int16, is_speech))
         except queue.Full:
             # Emergency drop frame to avoid deadlocks
-            logger.warning(f"[{self.role}] Audio queue full! Dropping frame. NPU overloaded?")
+            self.audio_drops += 1
 
     def get_rms(self):
         """Retrieves latest audio strength (0.0 ~ 1.0)"""
@@ -362,8 +402,13 @@ class Transcriber:
         silence_flush_limit = int(0.4 / 0.03) 
         
         warned = False
+        reported_drops = 0
         while self.is_running:
             try:
+                if self.audio_drops > reported_drops:
+                    reported_drops = self.audio_drops
+                    logger.warning("[%s] Audio queue full, %d blocks dropped so far",
+                                   self.role, reported_drops)
                 if not warned and (warning := self.capture_clock.warning()):
                     logger.warning("[%s] %s", self.role, warning)
                     warned = True
@@ -449,6 +494,7 @@ class Transcriber:
                 with NPU_LOCK:
                     lock_acquired = time.monotonic()
                     text = self._transcribe(audio_float32)
+                    self.decodes += 1
                     language = getattr(self._transcribe, "last_language", None)
                 finished = time.monotonic()
                 lock_wait_ms = (lock_acquired - start_time) * 1000
@@ -567,7 +613,22 @@ class Transcriber:
         self.device_idx = idx
         return idx, resolved
 
-    def start(self, open_input_stream=True, archive_path=None):
+    def capture_report(self):
+        """Read after stop(). Callback totals include pre-roll and tail in session only."""
+        window = self.playback_window
+        if window is None or self.is_running:
+            raise RuntimeError("Stop a diagnostic session before reading its counters")
+        writer = dict(requested=self.archive_requested, error=self.archive_requested,
+                      drained=False, dropped_blocks=0, frames_written=0, wav_frames=None)
+        if self.archive is not None:
+            writer.update(self.archive.capture_report())
+        return dict(sample_rate=self.sample_rate, stream_opened=self.stream_opened,
+                    decodes=self.decodes, audio_drops=self.audio_drops,
+                    window_start_s=window.start_s, window_end_s=window.end_s,
+                    session=self.capture_clock.totals(), playback=self.playback_clock.totals(),
+                    writer=writer)
+
+    def start(self, open_input_stream=True, archive_path=None, *, playback_window=None):
         """Ignites the audio worker thread, inference thread, and optionally the mic stream.
 
         `archive_path` arms durable capture for this session (R16). It is deliberately a
@@ -588,6 +649,7 @@ class Transcriber:
         # A failure here is reported and the session continues without an archive: losing the
         # recording must not lose the meeting (R39). The panel and the session record both say
         # what happened rather than implying a file exists.
+        self.archive_requested = bool(archive_path)
         self.archive = None
         if archive_path:
             writer = audio_archive.TrackWriter(archive_path, self.sample_rate, label=self.role)
@@ -598,6 +660,10 @@ class Transcriber:
                 self.archive = writer
 
         self.capture_clock = CaptureClock(self.sample_rate)
+        self.playback_window = playback_window
+        self.playback_clock = CaptureClock(self.sample_rate) if playback_window else None
+        self.stream_opened = False
+        self.decodes = self.audio_drops = 0
         self.is_running = True
         self.thread_vad = threading.Thread(target=self._processing_thread, daemon=True)
         self.thread_inference = threading.Thread(target=self._inference_thread, daemon=True)
@@ -629,6 +695,7 @@ class Transcriber:
             callback=self._audio_callback
         )
         self.stream.start()
+        self.stream_opened = True
         opened = sd.query_devices(self.device_idx)
         logger.info(f"[{self.role}] Input stream live on [{self.device_idx}] "
                     f"{opened['name']!r} at {self.stream.samplerate:.0f} Hz")
@@ -657,6 +724,9 @@ class Transcriber:
         # done.
         if self.archive is not None:
             self.archive.close()
+
+        if self.audio_drops:
+            logger.warning("[%s] Audio queue full, %d blocks dropped", self.role, self.audio_drops)
 
         # Always include the final totals, even if Stop outran the live warning.
         if warning := self.capture_clock.warning():

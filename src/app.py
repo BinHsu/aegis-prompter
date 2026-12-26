@@ -25,6 +25,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # at its own import time (V19). Everything heavy hangs off `global_state`, which is imported
 # inside functions that run only once a storage root exists (V20, R48).
 import bootstrap
+import capture_isolation
+
+isolation = capture_isolation.options(sys.argv[1:])
 
 # Stdlib-only, in the same class as `bootstrap`: it holds the advisor labels and the retrieval
 # threshold the pre-flight and running views render, and it imports no retrieval or ASR
@@ -1235,6 +1238,10 @@ def render_preflight():
     st.subheader("Recording")
     archive_on = (settings.get("ARCHIVE_AUDIO") or "").strip().lower() == "true"
     archive_dir = bootstrap.resolve_archive_dir(settings)
+    if isolation:
+        st.warning("Isolation playback starts five seconds after capture. "
+                   f"Speaker input suppressed: {isolation.no_speaker_input}. "
+                   f"Live refresh disabled: {isolation.no_live_refresh}.")
     retain = st.checkbox("Retain dual-track audio for this and future sessions", value=archive_on,
                          key="pf_retain")
     st.caption("Sticky: whatever this reads when Start is pressed becomes this machine's "
@@ -1432,6 +1439,7 @@ def render_preflight():
                         archive_audio=retain,
                         archive_dir=archive_dir,
                         translation_settings=translation_arming,
+                        **({"isolation": isolation} if isolation else {}),
                     )
                     # Fresh every meeting: what was just committed is not carried to the next one.
                     _reset_translation_controls()
@@ -1498,7 +1506,7 @@ g_state = engine()
 st.title(f"🕵️‍♂️ Staff Officer ({'Staff Mode' if current_role == 'staff' else 'Speaker Mode'})")
 
 # Three sessions is the intended hearing; 0.5s holds while fragment work stays cheap (V52 / 7.3).
-_running_poll = timedelta(seconds=0.5)
+_running_poll = capture_isolation.live_poll(isolation)
 
 
 @st.fragment(run_every=_running_poll)
@@ -1525,7 +1533,8 @@ def _running_live_panes():
                        for t in (state.transcriber_me, state.transcriber_other)
                        if t is not None and getattr(t, "archive", None) is not None),
                       default=0.0)
-        line = f"🔴 Recording both tracks — {seconds / 60:.0f} min to `{state.archive_dir}`"
+        tracks = "Participant only" if isolation and isolation.no_speaker_input else "both tracks"
+        line = f"🔴 Recording {tracks} — {seconds / 60:.0f} min to `{state.archive_dir}`"
         (st.warning if dropped else st.caption)(
             line + (f" · ⚠️ {dropped} blocks dropped" if dropped else "")
         )

@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**106 Python files.**
+**109 Python files.**
 
 ## `src/`
 
@@ -43,34 +43,34 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1596 lines
+### `src/app.py` — 1605 lines
 
 - `mute_event_loop_closed()` (L14)
-- `read_host_header()` (L44)
-- `prepare_environment()` (L88)
-- `begin_capture()` (L97)
-- `clear_failure()` (L142)
-- `end_capture()` (L159)
-- `engine()` (L170)
-- `get_global_access_code()` (L178)
-- `choose_folder()` (L325)
-- `points_off_machine()` (L344)
-- `render_model_availability()` (L354)
-- `render_configure()` (L398)
-- `render_archive()` (L576)
-- `render_readiness()` (L786)
-- `_input_device_names()` (L828)
-- `_default_input_name()` (L844)
-- `_render_microphone_picker()` (L853)
-- `_advisor_html()` (L968)
-- `_advisor_status_html()` (L1004)
-- `_transcript_html()` (L1041)
-- `_translation_html()` (L1086)
-- `render_last_session()` (L1102)
-- `_reset_translation_controls()` (L1140)
-- `_render_translation_controls()` (L1146)
-- `render_preflight()` (L1216)
-- `_running_live_panes()` (L1505)
+- `read_host_header()` (L47)
+- `prepare_environment()` (L91)
+- `begin_capture()` (L100)
+- `clear_failure()` (L145)
+- `end_capture()` (L162)
+- `engine()` (L173)
+- `get_global_access_code()` (L181)
+- `choose_folder()` (L328)
+- `points_off_machine()` (L347)
+- `render_model_availability()` (L357)
+- `render_configure()` (L401)
+- `render_archive()` (L579)
+- `render_readiness()` (L789)
+- `_input_device_names()` (L831)
+- `_default_input_name()` (L847)
+- `_render_microphone_picker()` (L856)
+- `_advisor_html()` (L971)
+- `_advisor_status_html()` (L1007)
+- `_transcript_html()` (L1044)
+- `_translation_html()` (L1089)
+- `render_last_session()` (L1105)
+- `_reset_translation_controls()` (L1143)
+- `_render_translation_controls()` (L1149)
+- `render_preflight()` (L1219)
+- `_running_live_panes()` (L1513)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -83,7 +83,7 @@ Pure helpers for ASR bake-off fixtures and scoring.
 - `score_nonspeech_texts()` (L99)
 - `looks_traditional_chinese()` (L131)
 
-### `src/audio_archive.py` — 194 lines
+### `src/audio_archive.py` — 222 lines
 
 Durable per-track WAV capture. stdlib `wave`, a queue, and a writer thread.
 
@@ -94,6 +94,7 @@ Durable per-track WAV capture. stdlib `wave`, a queue, and a writer thread.
   - `close()`
   - `_writer_loop()`
   - `duration_s()`
+  - `capture_report()`
   - `summary()`
 
 ### `src/audio_devices.py` — 83 lines
@@ -153,6 +154,18 @@ Configuration, path derivation and startup readiness.
 
 - `build_knowledge_index()` (L23)
 
+### `src/capture_isolation.py` — 83 lines
+
+Opt-in playback controller. No audio stack or Streamlit imports at boot.
+
+- `options()` (L10)
+- `live_poll()` (L27)
+- `class IsolationRun` (L31)
+  - `on_event()`
+  - `start()`
+  - `play()`
+  - `report()`
+
 ### `src/dialogue_buffer.py` — 283 lines
 
 - `_empty_slot()` (L24)
@@ -187,7 +200,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 642 lines
+### `src/global_state.py` — 668 lines
 
 - `class GlobalState` (L41)
   - `_init_once()`
@@ -205,7 +218,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L641)
+- `get_global_state()` (L667)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -331,17 +344,22 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 678 lines
+### `src/transcriber.py` — 748 lines
 
 - `class ASRBackend` (L26)
 - `_local_model()` (L33)
 - `normalize_language()` (L46)
 - `resolve_backend()` (L68)
 - `release_models()` (L119)
-- `class CaptureClock` (L176)
+- `class PlaybackWindow` (L176)
+  - `begin()`
+  - `end()`
+  - `contains()`
+- `class CaptureClock` (L193)
   - `observe()`
+  - `totals()`
   - `warning()`
-- `class Transcriber` (L220)
+- `class Transcriber` (L254)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -350,6 +368,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
   - `_inference_thread()`
   - `feed_wav()`
   - `set_device()`
+  - `capture_report()`
   - `start()`
   - `stop()`
 
@@ -703,6 +722,18 @@ The dialogue buffer, and the advisor slots it now keeps apart (V24).
 - `test_the_header_carries_a_precise_start_so_timestamps_convert_to_offsets()` (L338)
 - `test_the_outcome_is_appended_with_durations_and_any_loss()` (L351)
 - `test_a_session_that_never_finishes_still_says_it_was_armed()` (L375)
+
+### `tests/unit/test_capture_metrics.py` — 130 lines
+
+Full-app counters with synthetic callbacks, local temporary WAVs and no devices.
+
+- `track()` (L16)
+- `deliver()` (L21)
+- `test_playback_is_separate_from_session_and_final_wav()` (L26)
+- `test_flags_are_bounded_and_invalid_adc_breaks_continuity()` (L59)
+- `test_missing_archive_and_empty_window_are_explicit()` (L75)
+- `test_decode_counts_include_rejected_text_and_exclude_warmup()` (L100)
+- `test_failed_writer_cannot_hang_stop_with_a_full_queue()` (L112)
 
 ### `tests/unit/test_diarize.py` — 258 lines
 
@@ -1266,7 +1297,7 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_mixed_turns_fail_closed()` (L1507)
 - `test_simplified_target_gate_instruction_and_companion()` (L1518)
 
-### `tests/unit/test_translation_wiring.py` — 865 lines
+### `tests/unit/test_translation_wiring.py` — 940 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1329,6 +1360,10 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_pair_over_budget_refused_for_the_actual_warmed_speech_model()` (L830)
 - `test_over_budget_preflight_explains_refusal_and_leaves_start_enabled()` (L842)
 - `test_programmatic_factory_refuses_pair_without_replacing_either_model()` (L854)
+- `test_isolation_uses_one_window_and_only_suppresses_speaker()` (L869)
+- `test_isolation_refuses_injection_before_start()` (L900)
+- `test_isolation_poll_is_opt_in_and_independent_of_capture()` (L909)
+- `test_headless_playback_bounds_one_player_even_on_failure()` (L919)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 
@@ -1533,6 +1568,12 @@ Prepare reviewed app models under the operator's chosen storage root, without se
 - `install()` (L97)
 - `model_home()` (L113)
 - `main()` (L126)
+
+### `tools/isolate_capture.py` — 47 lines
+
+Run one archived full-engine playback without a browser or a second reader.
+
+- `main()` (L10)
 
 ### `tools/measure_asr_latency.py` — 258 lines
 

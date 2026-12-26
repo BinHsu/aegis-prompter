@@ -188,6 +188,8 @@ aegis-prompter/
 
    There is no picker for the other track. System audio is captured whole, by design — there is no "meeting app" to select.
 
+   For the optional 16 GB M4 callback and WAV comparison, follow the [capture isolation runbook](docs/capture-isolation.md).
+
    **🎙️ Usage Scenario (How to deploy in battle):**
    * **The Boss/Speaker**: Connects to the `Network URL` via their iPad or mobile phone on the same Wi-Fi, enters the **4-digit PIN** provided by the terminal to authenticate, selects `Speaker Mode`, and confidently takes it to the podium.
    * **The Staff Officer**: Operates the main MacBook off-stage. They select `Staff Mode` to monitor the live transcript and push manual tactical cues to the Boss's screen.
