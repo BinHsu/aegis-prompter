@@ -80,6 +80,7 @@ class GlobalState:
         self._retriever = None
 
         self.is_running = False
+        self.isolation = None
         self.is_warm = False
         self.transcriber_me = None
         self.transcriber_other = None
@@ -219,7 +220,7 @@ class GlobalState:
             return resolved
 
     def start_recording(self, enable_rag=True, enable_llm=False, archive_audio=False,
-                        archive_dir="", translation_settings=None):
+                        archive_dir="", translation_settings=None, isolation=None):
         """Opens the audio streams and begins a session (Thread-safe).
 
         Requires `warm_up()` to have run -- this is the explicit operator action, and it is the
@@ -230,6 +231,19 @@ class GlobalState:
                 return False
             if not self.is_warm:
                 raise RuntimeError("start_recording() called before warm_up() completed")
+
+            self.isolation = None
+            diagnostic = {}
+            suppress = isolation is not None and isolation.no_speaker_input
+            if isolation is not None:
+                if (os.environ.get("AEGIS_V52_FEED") or "").strip():
+                    raise ValueError("Remove the lab WAV feed before isolation")
+                from capture_isolation import IsolationRun
+                from transcriber import PlaybackWindow
+                self.isolation = IsolationRun(
+                    isolation, PlaybackWindow(),
+                    translation.TranslationSettings.from_arming(translation_settings).enabled)
+                diagnostic["playback_window"] = self.isolation.window
 
             # Both advisor slots are per-session choices made on the pre-flight panel (R27), so
             # the pipeline is built here rather than at import. The retrieval backend is
@@ -277,6 +291,8 @@ class GlobalState:
                     audio_archive.TRACK_SYSTEM: audio_archive.track_path(
                         self.archive_dir, session_id, audio_archive.TRACK_SYSTEM),
                 }
+            if suppress:
+                self.archive_paths.pop(audio_archive.TRACK_MIC, None)
             self.buffer.start_session(session_id, retention={
                 "armed": self.archive_audio,
                 "directory": self.archive_dir,
@@ -304,12 +320,13 @@ class GlobalState:
                 # before either starts, so the first turn of the session already has its listener.
                 self._attach_translation_listeners()
                 self.transcriber_me.start(
-                    open_input_stream=not bool(v52_feed),
+                    open_input_stream=not (suppress or v52_feed),
+                    **diagnostic,
                     archive_path=self.archive_paths.get(audio_archive.TRACK_MIC),
                 )
                 if self.transcriber_other is not None:
                     self.transcriber_other.start(
-                        archive_path=self.archive_paths.get(audio_archive.TRACK_SYSTEM))
+                        archive_path=self.archive_paths.get(audio_archive.TRACK_SYSTEM), **diagnostic)
                     if self.transcriber_other.device_idx is None:
                         logger.warning("⚠️ [Audio] Participant device %r did not resolve; that track "
                                        "is silent for this session.", self.transcriber_other.device_name)
@@ -319,8 +336,23 @@ class GlobalState:
 
                 self.is_running = True
             except BaseException:
+                # A failed second input can leave the first recording even though
+                # stop_recording() returns early until Start has fully succeeded.
+                for track in (self.transcriber_me, self.transcriber_other):
+                    if track is not None and getattr(track, "is_running", False):
+                        try:
+                            track.stop()
+                        except Exception:
+                            logger.error("Audio cleanup after failed Start did not complete")
+                try:
+                    self._stop_system_audio()
+                except Exception:
+                    logger.error("Tap cleanup after failed Start did not complete")
                 self._release_translation_after_failed_start()
                 raise
+
+            if self.isolation:
+                self.isolation.start()
 
             # Ignite local vector matching loop
             if not self.worker_thread or not self.worker_thread.is_alive():
@@ -387,7 +419,8 @@ class GlobalState:
                                            "meeting's translation is shown on screen only. "
                                            "Transcription is unaffected.")
             service = translation.TranslationService(
-                self.buffer, backend, settings, self.session_id, companion=companion)
+                self.buffer, backend, settings, self.session_id, companion=companion,
+                **({"on_event": self.isolation.on_event} if self.isolation else {}))
         except BaseException as error:
             # Ownership transfers only once the worker starts successfully.
             for resource in (companion, backend):
@@ -478,6 +511,9 @@ class GlobalState:
                 return False
 
             self.is_running = False
+            if self.isolation:
+                self.isolation.finished_before_stop = self.isolation.done.is_set()
+                self.isolation.cancel.set()
 
             # `Transcriber.stop` finalises its own WAV before waiting on anything slow, so the
             # header is rewritten with its final length even if the process is killed a moment
@@ -517,6 +553,8 @@ class GlobalState:
             # After the streams, not before: the helper owns the device they were reading from,
             # and destroying it underneath an open stream is how PortAudio is made to hang.
             self._stop_system_audio()
+            if self.isolation:
+                self.isolation.report(self)
 
             return True
 
@@ -562,9 +600,16 @@ class GlobalState:
                 logger.info("💾 [Archive] %s: %.1f s at %s (%d dropped)", label,
                             info["seconds"], info["path"], info["dropped_blocks"])
 
+        # Capture loss precedes the writer and also matters without WAV retention.
+        capture_warnings = {}
+        for label, transcriber in (("Speaker (You)", self.transcriber_me),
+                                   ("Participant", self.transcriber_other)):
+            clock = getattr(transcriber, "capture_clock", None)
+            if clock and (warning := clock.warning()):
+                capture_warnings[label] = warning
         audio = postmeeting.audio_paths(self.archive_dir, self.session_id)
         self.buffer.finish_session(
-            summary or None,
+            summary or None, capture_warnings=capture_warnings,
             prompt_block=postmeeting.render_block(session_id=self.session_id, audio=audio),
         )
 

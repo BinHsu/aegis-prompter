@@ -188,9 +188,14 @@ aegis-prompter/
 
    There is no picker for the other track. System audio is captured whole, by design — there is no "meeting app" to select.
 
+   Start opens one local capture process per active input so the 0.5 s live view can refresh while audio arrives. Stop drains buffered audio before closing the WAVs. The retention setting still controls whether WAVs are written.
+
+   For the optional 16 GB M4 callback and WAV comparison, follow the [capture isolation runbook](docs/capture-isolation.md).
+
    **🎙️ Usage Scenario (How to deploy in battle):**
    * **The Boss/Speaker**: Connects to the `Network URL` via their iPad or mobile phone on the same Wi-Fi, enters the **4-digit PIN** provided by the terminal to authenticate, selects `Speaker Mode`, and confidently takes it to the podium.
    * **The Staff Officer**: Operates the main MacBook off-stage. They select `Staff Mode` to monitor the live transcript and push manual tactical cues to the Boss's screen.
+   * **Capture warnings** in the session record flag ADC clock discontinuities, unavailable timestamps or PortAudio status flags, even with retention off. A WAV with zero writer drops may still be incomplete. The estimated missing duration covers forward jumps between callbacks only. See the [three-mode capture check](docs/capture-clock.md).
    * **Afterwards**: `Archive Mode` opens past sessions — where each transcript is, the prompt at the end of it, the retained audio, and the re-listen button. It **loads no models at all**, so it opens just as fast days later on a cold start, and it is closed while a capture is running because re-listening must not compete with a hearing for the accelerator.
 
 ---

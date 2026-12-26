@@ -4,7 +4,13 @@ All notable changes to this project are documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Opt-in full-app playback diagnostics compare per-track callback timing and finalized WAV frames with Speaker input, translation and Streamlit live refresh independently controlled.
+
 ### Changed
+- Each live input now runs its PortAudio callback in a separate Python process
+  so Streamlit refreshes cannot hold its interpreter lock. Capture reports
+  include worker transport loss. The 16 GB M4 playback check remains pending.
 - Reviewed weights now load with file list, size and timestamp checks.
   Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)
   is available at launch. Consolidated the earlier benchmark tools into
@@ -18,6 +24,8 @@ All notable changes to this project are documented in this file.
   picker and restores the default.
 
 ### Added
+- Capture warnings in logs and session records for ADC gaps and PortAudio
+  flags, plus a [three-mode timing probe](docs/capture-clock.md) for #10.
 - Published [24 paced replay results](docs/pair-results.md) and
   [pair setup instructions](docs/local-pair-setup.md). The replay tool
   can reuse verified installed models. A live call on a 16 GB M4 remains

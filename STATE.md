@@ -9,6 +9,14 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## Participant capture investigation (#10)
+
+Repeat the [refresh-on playback check](docs/capture-isolation.md) on the
+affected 16 GB M4 after isolating each live input in its own interpreter.
+The [original comparison](https://github.com/BinHsu/aegis-prompter/issues/10#issuecomment-8086930835)
+implicates live refresh. Verify a Participant deficit below 1 s with
+both tracks and Whisper + T2 before closing the investigation.
+
 ## Local subtitles and speech models — 2026-12-25
 
 All [24 replay rows](docs/pair-results.md) are complete (**V117**). The
