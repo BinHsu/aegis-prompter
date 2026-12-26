@@ -5,6 +5,7 @@ import queue
 import threading
 import datetime
 import logging
+import math
 import time
 import os
 from functools import lru_cache
@@ -172,6 +173,50 @@ def release_models():
     return freed
 
 
+class CaptureClock:
+    """One callback writer per stream. Only workers format and log warnings."""
+
+    def __init__(self, rate):
+        self.rate = rate
+        self.expected_adc = None
+        self.frames = 0
+        self.gaps = 0
+        self.missing_frames = 0
+        self.backward = 0
+        self.invalid = 0
+        self.status_counts = {}
+
+    def observe(self, frames, time_info, status):
+        # ADC timestamps describe the first sample, regardless of callback scheduling.
+        adc = getattr(time_info, "inputBufferAdcTime", None)
+        if adc is None or not math.isfinite(adc):
+            self.invalid += 1
+            self.expected_adc = None
+        else:
+            if self.expected_adc is not None:
+                delta = round((adc - self.expected_adc) * self.rate)
+                # Allow one sample of timestamp quantisation at either edge.
+                if delta > 2:
+                    self.gaps += 1
+                    self.missing_frames += delta
+                elif delta < -2:
+                    self.backward += 1
+            self.expected_adc = adc + frames / self.rate
+        self.frames += frames
+        if status:
+            flags = str(status)
+            self.status_counts[flags] = self.status_counts.get(flags, 0) + 1
+
+    def warning(self):
+        if not (self.gaps or self.backward or self.invalid or self.status_counts):
+            return ""
+        flags = ", ".join(f"{name} x{count}" for name, count in self.status_counts.copy().items())
+        return (f"Capture incomplete or unverified: {self.frames} frames delivered, "
+                f"{self.gaps} ADC gaps, estimated {self.missing_frames} missing frames "
+                f"({self.missing_frames / self.rate:.4f} s), {self.backward} backward jumps, "
+                f"{self.invalid} unavailable timestamps, PortAudio status: {flags or 'none'}.")
+
+
 class Transcriber:
     @staticmethod
     def find_device_index(keywords, fallback_to_default=True):
@@ -214,6 +259,7 @@ class Transcriber:
         
         # WebRTCVAD requires 16000Hz, blocks must be 10, 20, or 30ms
         self.sample_rate = 16000
+        self.capture_clock = CaptureClock(self.sample_rate)
         self.block_size = int(self.sample_rate * 0.03) # 480 frames = 30ms
 
         # Neural Voice Filter: 0-3 severity. 3 is strictest (filters out typing/ambient noise).
@@ -260,6 +306,8 @@ class Transcriber:
         """High-speed non-blocking audio stream callback."""
         if not self.is_running:
             return
+
+        self.capture_clock.observe(frames, time_info, status)
 
         # Convert to WebRTCVAD 16-bit PCM Mono
         audio_int16 = (indata[:, 0] * 32767).astype(np.int16)
@@ -313,8 +361,12 @@ class Transcriber:
         # below, so cuts happen on a clock rather than at silence, and CER degrades to 0.2711.
         silence_flush_limit = int(0.4 / 0.03) 
         
+        warned = False
         while self.is_running:
             try:
+                if not warned and (warning := self.capture_clock.warning()):
+                    logger.warning("[%s] %s", self.role, warning)
+                    warned = True
                 try:
                     chunk, is_speech = self.audio_queue.get(timeout=0.1)
                 except queue.Empty:
@@ -545,6 +597,7 @@ class Transcriber:
             else:
                 self.archive = writer
 
+        self.capture_clock = CaptureClock(self.sample_rate)
         self.is_running = True
         self.thread_vad = threading.Thread(target=self._processing_thread, daemon=True)
         self.thread_inference = threading.Thread(target=self._inference_thread, daemon=True)
@@ -604,6 +657,10 @@ class Transcriber:
         # done.
         if self.archive is not None:
             self.archive.close()
+
+        # Always include the final totals, even if Stop outran the live warning.
+        if warning := self.capture_clock.warning():
+            logger.warning("[%s] Final: %s", self.role, warning)
 
         for thread_name in ("thread_vad", "thread_inference"):
             thread = getattr(self, thread_name, None)

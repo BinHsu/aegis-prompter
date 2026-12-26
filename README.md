@@ -191,6 +191,7 @@ aegis-prompter/
    **🎙️ Usage Scenario (How to deploy in battle):**
    * **The Boss/Speaker**: Connects to the `Network URL` via their iPad or mobile phone on the same Wi-Fi, enters the **4-digit PIN** provided by the terminal to authenticate, selects `Speaker Mode`, and confidently takes it to the podium.
    * **The Staff Officer**: Operates the main MacBook off-stage. They select `Staff Mode` to monitor the live transcript and push manual tactical cues to the Boss's screen.
+   * **Capture warnings** in the session record flag ADC clock discontinuities, unavailable timestamps or PortAudio status flags, even with retention off. A WAV with zero writer drops may still be incomplete. The estimated missing duration covers forward jumps between callbacks only. See the [three-mode capture check](docs/capture-clock.md).
    * **Afterwards**: `Archive Mode` opens past sessions — where each transcript is, the prompt at the end of it, the retained audio, and the re-listen button. It **loads no models at all**, so it opens just as fast days later on a cold start, and it is closed while a capture is running because re-listening must not compete with a hearing for the accelerator.
 
 ---

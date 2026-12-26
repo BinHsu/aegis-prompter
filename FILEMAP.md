@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**104 Python files.**
+**106 Python files.**
 
 ## `src/`
 
@@ -153,7 +153,7 @@ Configuration, path derivation and startup readiness.
 
 - `build_knowledge_index()` (L23)
 
-### `src/dialogue_buffer.py` — 280 lines
+### `src/dialogue_buffer.py` — 283 lines
 
 - `_empty_slot()` (L24)
 - `class DialogueBuffer` (L28)
@@ -187,7 +187,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 635 lines
+### `src/global_state.py` — 642 lines
 
 - `class GlobalState` (L41)
   - `_init_once()`
@@ -205,7 +205,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L634)
+- `get_global_state()` (L641)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -331,14 +331,17 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 621 lines
+### `src/transcriber.py` — 678 lines
 
-- `class ASRBackend` (L25)
-- `_local_model()` (L32)
-- `normalize_language()` (L45)
-- `resolve_backend()` (L67)
-- `release_models()` (L118)
-- `class Transcriber` (L175)
+- `class ASRBackend` (L26)
+- `_local_model()` (L33)
+- `normalize_language()` (L46)
+- `resolve_backend()` (L68)
+- `release_models()` (L119)
+- `class CaptureClock` (L176)
+  - `observe()`
+  - `warning()`
+- `class Transcriber` (L220)
   - `find_device_index()`
   - `warm_model()`
   - `_audio_callback()`
@@ -591,7 +594,7 @@ Local ASR admission, restart, loader and disclosure contracts.
 - `test_reviewed_speech_only_loads_from_verified_opt_in()` (L199)
 - `test_compact_speech_options_keep_capacity_and_provenance()` (L233)
 
-### `tests/unit/test_audio_archive.py` — 319 lines
+### `tests/unit/test_audio_archive.py` — 383 lines
 
 Durable capture: what lands on disk, and what happens when it cannot.
 
@@ -612,6 +615,9 @@ Durable capture: what lands on disk, and what happens when it cannot.
 - `test_stopping_closes_the_wav_before_waiting_on_the_npu()` (L254)
 - `test_an_unarmed_session_writes_nothing_and_creates_nothing()` (L293)
 - `test_a_writer_that_cannot_open_leaves_capture_running()` (L306)
+- `test_participant_clock_tracks_callback_entry_before_vad()` (L323)
+- `test_status_without_gap_is_visible_and_resets_at_start()` (L352)
+- `test_adc_uses_previous_block_length_and_rebases_after_a_reset()` (L374)
 
 ### `tests/unit/test_bench_asr.py` — 47 lines
 
@@ -909,6 +915,15 @@ Nothing in the suite may write into the operator's private directories.
 - `_snapshot()` (L25)
 - `test_no_test_writes_into_the_real_private_directories()` (L36)
 
+### `tests/unit/test_probe_capture.py` — 69 lines
+
+Clock comparison fixtures use independent epochs and one shared arrival window.
+
+- `test_same_window_distinguishes_delivery_loss_from_arrival_jitter()` (L11)
+- `test_missing_or_invalid_native_trace_is_inconclusive()` (L29)
+- `test_probe_loads_only_in_inference_and_excludes_warmup()` (L34)
+- `test_native_channel_normalization()` (L58)
+
 ### `tests/unit/test_queue_wait_instrumentation.py` — 210 lines
 
 Queue dwell reporting, and the log-format contract it must not break.
@@ -923,7 +938,7 @@ Queue dwell reporting, and the log-format contract it must not break.
 - `test_lock_wait_is_measured_when_the_accelerator_is_already_held()` (L165)
 - `test_uncontended_call_reports_no_lock_wait()` (L201)
 
-### `tests/unit/test_rag_gate.py` — 275 lines
+### `tests/unit/test_rag_gate.py` — 289 lines
 
 Arming an advisor slot is a per-meeting choice — disarming it must actually stop it.
 
@@ -944,6 +959,7 @@ Arming an advisor slot is a per-meeting choice — disarming it must actually st
 - `test_every_session_ends_with_a_post_meeting_prompt()` (L242)
 - `test_the_prompt_names_the_retained_audio_when_there_is_some()` (L254)
 - `test_the_prompt_says_so_when_nothing_was_kept()` (L268)
+- `test_stop_records_participant_loss_even_without_retention()` (L278)
 
 ### `tests/unit/test_relisten.py` — 562 lines
 
@@ -1640,6 +1656,16 @@ Turn V94's "both failures are reachable" into a rate, unattended.
 - `wait_for_server()` (L111)
 - `classify()` (L125)
 - `main()` (L134)
+
+### `tools/probe_capture.py` — 165 lines
+
+Compare simultaneous HAL and PortAudio delivery during identical local playback.
+
+- `timeline()` (L19)
+- `compare()` (L39)
+- `pipeline()` (L52)
+- `measure()` (L83)
+- `main()` (L135)
 
 ### `tools/probe_music.py` — 208 lines
 

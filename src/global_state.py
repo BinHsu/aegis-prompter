@@ -562,9 +562,16 @@ class GlobalState:
                 logger.info("💾 [Archive] %s: %.1f s at %s (%d dropped)", label,
                             info["seconds"], info["path"], info["dropped_blocks"])
 
+        # Capture loss precedes the writer and also matters without WAV retention.
+        capture_warnings = {}
+        for label, transcriber in (("Speaker (You)", self.transcriber_me),
+                                   ("Participant", self.transcriber_other)):
+            clock = getattr(transcriber, "capture_clock", None)
+            if clock and (warning := clock.warning()):
+                capture_warnings[label] = warning
         audio = postmeeting.audio_paths(self.archive_dir, self.session_id)
         self.buffer.finish_session(
-            summary or None,
+            summary or None, capture_warnings=capture_warnings,
             prompt_block=postmeeting.render_block(session_id=self.session_id, audio=audio),
         )
 

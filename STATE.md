@@ -9,6 +9,12 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## Participant capture investigation (#10)
+
+Run the [paired clock check](docs/capture-clock.md) on the affected 16 GB M4.
+The callback deficit is visible before the archive writer. Its trigger remains
+open. Compare the three rows on #10 before changing capture or resampling.
+
 ## Local subtitles and speech models — 2026-12-25
 
 All [24 replay rows](docs/pair-results.md) are complete (**V117**). The

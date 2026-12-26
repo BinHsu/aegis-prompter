@@ -18,6 +18,8 @@ All notable changes to this project are documented in this file.
   picker and restores the default.
 
 ### Added
+- Capture warnings in logs and session records for ADC gaps and PortAudio
+  flags, plus a [three-mode timing probe](docs/capture-clock.md) for #10.
 - Published [24 paced replay results](docs/pair-results.md) and
   [pair setup instructions](docs/local-pair-setup.md). The replay tool
   can reuse verified installed models. A live call on a 16 GB M4 remains

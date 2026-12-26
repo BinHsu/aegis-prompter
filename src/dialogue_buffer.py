@@ -94,7 +94,7 @@ class DialogueBuffer:
             f.write("\n---\n\n")
             f.write(f"## 📝 Transcript & Tactical Cues\n\n")
 
-    def finish_session(self, archive_summary=None, prompt_block=""):
+    def finish_session(self, archive_summary=None, prompt_block="", capture_warnings=None):
         """Close the record: what the archive produced, then the post-meeting prompt.
 
         Separate from the header on purpose: the header states the *intent* while it can still
@@ -107,6 +107,9 @@ class DialogueBuffer:
         """
         if not self.session_file:
             return
+        if capture_warnings:
+            self._append("\n---\n\n## Capture warnings\n\n" + "".join(
+                f"- **{track}** — {warning}\n" for track, warning in capture_warnings.items()))
         if not archive_summary:
             self._append(prompt_block)
             return
