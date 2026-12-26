@@ -30,6 +30,31 @@ engine --no-speaker-input --translator "$T"
 
 Keep only CAPTURE_ISOLATION lines. Require afplay_exit=0, playback_finished_before_stop=true, tap and Participant stream open, translations_completed>0 for on. Compare playback.frames/sample_rate to window_end_s minus window_start_s. Compare session.frames separately to writer.wav_frames. Repeat failing and nearest passing runs in reverse order.
 
+## Refresh-on regression check for #10
+
+For the single 210 s check, use the same clip and settings as above. Replace
+the WAV path if necessary. Leave both inputs and the 0.5 s running view on.
+
+```bash
+unset AEGIS_V52_FEED
+.venv/bin/python -m streamlit run src/app.py --server.address localhost -- --isolate-clip "$HOME/Downloads/ASCEND.wav"
+```
+
+Use one visible local Staff tab, local Whisper, T2 with translation enabled
+for Participant, archive on and advisors off. Start once. Wait 10 s after
+playback ends before Stop. Check the validity conditions above and require
+`Participant.window_end_s - Participant.window_start_s - Participant.playback.frames / Participant.sample_rate < 1`
+in seconds. Confirm `refresh=true`, both streams open, zero queue and writer
+drops, `transport_drops=0` and `transport_failed=false` on both tracks.
+
+Each live input has its own PortAudio process and interpreter lock.
+The callback copies float32 samples, ADC time, flags and monotonic arrival
+into a bounded queue. A separate sender can wait for the app without
+blocking capture. The app drains these blocks into its existing archive
+and VAD paths. Arrival times are measured in the child before transfer.
+A transport failure or overflow makes the comparison invalid because
+only delivered blocks reach the app counters and WAV.
+
 ## Reading the results
 
 These 12 runs change one factor per comparison. Keep the original app settings fixed.

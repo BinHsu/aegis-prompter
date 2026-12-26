@@ -188,6 +188,8 @@ aegis-prompter/
 
    There is no picker for the other track. System audio is captured whole, by design — there is no "meeting app" to select.
 
+   Start opens one local capture process per active input so the 0.5 s live view can refresh while audio arrives. Stop drains buffered audio before closing the WAVs. The retention setting still controls whether WAVs are written.
+
    For the optional 16 GB M4 callback and WAV comparison, follow the [capture isolation runbook](docs/capture-isolation.md).
 
    **🎙️ Usage Scenario (How to deploy in battle):**

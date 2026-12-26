@@ -8,6 +8,9 @@ All notable changes to this project are documented in this file.
 - Opt-in full-app playback diagnostics compare per-track callback timing and finalized WAV frames with Speaker input, translation and Streamlit live refresh independently controlled.
 
 ### Changed
+- Each live input now runs its PortAudio callback in a separate Python process
+  so Streamlit refreshes cannot hold its interpreter lock. Capture reports
+  include worker transport loss. The 16 GB M4 playback check remains pending.
 - Reviewed weights now load with file list, size and timestamp checks.
   Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)
   is available at launch. Consolidated the earlier benchmark tools into

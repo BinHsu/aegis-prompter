@@ -336,6 +336,18 @@ class GlobalState:
 
                 self.is_running = True
             except BaseException:
+                # A failed second input can leave the first recording even though
+                # stop_recording() returns early until Start has fully succeeded.
+                for track in (self.transcriber_me, self.transcriber_other):
+                    if track is not None and getattr(track, "is_running", False):
+                        try:
+                            track.stop()
+                        except Exception:
+                            logger.error("Audio cleanup after failed Start did not complete")
+                try:
+                    self._stop_system_audio()
+                except Exception:
+                    logger.error("Tap cleanup after failed Start did not complete")
                 self._release_translation_after_failed_start()
                 raise
 

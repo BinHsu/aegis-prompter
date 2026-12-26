@@ -128,3 +128,94 @@ def test_failed_writer_cannot_hang_stop_with_a_full_queue(track, tmp_path, monke
     assert writer["error"] and not writer["drained"]
     assert writer["dropped_blocks"] == 1
     assert writer["wav_frames"] is None
+
+
+@pytest.fixture
+def fake_input(tmp_path, monkeypatch, track):
+    """Launch the real helper with deterministic PortAudio instead of a microphone."""
+    (tmp_path / "sounddevice.py").write_text("""
+from types import SimpleNamespace
+
+def query_devices():
+    return [{"name": "Synthetic input", "max_input_channels": 1}]
+
+class RawInputStream:
+    active = True
+
+    def __init__(self, device, channels, samplerate, blocksize, dtype, callback):
+        assert (device, channels, samplerate, blocksize, dtype) == (0, 1, 16000, 480, "float32")
+        self.callback = callback
+
+    def __enter__(self):
+        data = bytearray(480 * 4)
+        for adc in (1., 1.03, 1.09):
+            self.callback(data, 480, SimpleNamespace(inputBufferAdcTime=adc),
+                          SimpleNamespace(input_overflow=adc == 1.03))
+        data[:] = b'X' * len(data)
+        return self
+
+    def __exit__(self, *args):
+        # Last block delivered during Stop must still reach the WAV.
+        self.callback(bytes(480 * 4), 480, SimpleNamespace(inputBufferAdcTime=1.12), None)
+""")
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path))
+    track.device_idx = 7
+    track.device_name = "Synthetic"
+    return track
+
+
+def test_child_timestamps_survive_a_stalled_reader_and_stop_drains(fake_input, tmp_path):
+    import wave
+    track = fake_input
+    path = tmp_path / "worker.wav"
+    window = tr.PlaybackWindow()
+    release = threading.Event()
+    receive = track._receive_live
+
+    def stalled(*args):
+        assert release.wait(timeout=5)
+        receive(*args)
+
+    track._receive_live = stalled
+    window.begin()
+    try:
+        track.start(archive_path=str(path), playback_window=window)
+        worker = track.live_input.process
+        assert track.device_idx == 0
+        window.end()
+    finally:
+        release.set()
+        track.stop()
+    assert worker.returncode == 0
+    report = track.capture_report()
+    assert report["stream_opened"] and not report["transport_failed"]
+    assert report["transport_drops"] == 0
+    assert report["playback"]["callbacks"] == 3
+    assert report["playback"]["missing_frames"] == 480
+    assert report["playback"]["flags"] == {"input_overflow": 1}
+    assert report["session"]["frames"] == report["writer"]["wav_frames"] == 4 * 480
+    with wave.open(str(path)) as wav:
+        assert wav.readframes(4 * 480) == bytes(4 * 480 * 2)
+
+
+def test_worker_never_uses_stale_index_for_missing_device(fake_input):
+    fake_input.device_name = "Missing"
+    try:
+        fake_input.start(playback_window=tr.PlaybackWindow())
+        assert fake_input.device_idx is None
+    finally:
+        fake_input.stop()
+    assert not fake_input.capture_report()["stream_opened"]
+
+
+def test_worker_loss_is_distinct_from_vad_and_writer_drops(track):
+    track.start(False, playback_window=tr.PlaybackWindow())
+    try:
+        track._capture_loss(5)
+        track._capture_loss(None)
+    finally:
+        track.stop()
+    report = track.capture_report()
+    assert report["transport_drops"] == 5 and report["transport_failed"]
+    assert report["audio_drops"] == report["writer"]["dropped_blocks"] == 0
+    assert "Capture worker drops: 5" in track.capture_clock.warning()

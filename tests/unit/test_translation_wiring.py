@@ -341,10 +341,15 @@ def test_a_start_that_fails_after_the_backend_was_built_releases_it(state, stage
     state.translation_backend_factory = lambda settings: backend
     before = len(_threads())
     error = error_type("startup broke")
+    state._stop_system_audio = MagicMock()
+    state.transcriber_me.is_running = stage == "participant"
     _fail_at(state, stage, error)
     with pytest.raises(error_type) as caught:
         state.start_recording(enable_rag=False, translation_settings={"enabled": True})
     assert caught.value is error
+    state._stop_system_audio.assert_called_once()
+    if stage == "participant":
+        state.transcriber_me.stop.assert_called_once()
     assert state.is_running is False and state.stop_recording() is False
     assert backend.closed == 1
     assert state.translation is None and state.translation_service is None

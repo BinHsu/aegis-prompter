@@ -12,6 +12,7 @@ from functools import lru_cache
 from typing import Protocol
 
 import audio_archive
+from capture_worker import LiveInput
 import model_search
 from audio_devices import SYSTEM_DEFAULT_INPUT, resolve_input_device  # noqa: F401
 from text_filters import is_acceptable
@@ -204,6 +205,8 @@ class CaptureClock:
         self.backward = 0
         self.invalid = 0
         self.status_counts = {}
+        self.transport_drops = 0
+        self.transport_failed = False
 
     def observe(self, frames, time_info, status, arrival=None):
         if not self.callbacks:
@@ -241,14 +244,16 @@ class CaptureClock:
                     flags=self.status_counts.copy())
 
     def warning(self):
-        if not (self.gaps or self.backward or self.invalid or self.status_counts):
+        if not (self.gaps or self.backward or self.invalid or self.status_counts
+                or self.transport_drops or self.transport_failed):
             return ""
         flags = ", ".join(f"{name.replace('_', ' ')} x{count}"
                           for name, count in self.status_counts.copy().items())
         return (f"Capture incomplete or unverified: {self.frames} frames delivered, "
                 f"{self.gaps} ADC gaps, estimated {self.missing_frames} missing frames "
                 f"({self.missing_frames / self.rate:.4f} s), {self.backward} backward jumps, "
-                f"{self.invalid} unavailable timestamps, PortAudio status: {flags or 'none'}.")
+                f"{self.invalid} unavailable timestamps, PortAudio status: {flags or 'none'}. "
+                f"Capture worker drops: {self.transport_drops}, failed: {self.transport_failed}.")
 
 
 class Transcriber:
@@ -338,13 +343,25 @@ class Transcriber:
             self._transcribe(np.zeros(16000, dtype=np.float32))
         logger.info(f"[{self.role}] ASR weights reloaded.")
         
-    def _audio_callback(self, indata, frames, time_info, status):
+    def _capture_loss(self, dropped):
+        if dropped is None:
+            self.capture_clock.transport_failed = True
+        else:
+            self.capture_clock.transport_drops += dropped
+        logger.error("[%s] %s", self.role, self.capture_clock.warning())
+
+    def _receive_live(self, data, frames, time_info, status, arrival):
+        samples = np.frombuffer(data, dtype=np.float32).reshape(frames, 1)
+        self._audio_callback(samples, frames, time_info, status, arrival)
+
+    def _audio_callback(self, indata, frames, time_info, status, arrival=None):
         """High-speed non-blocking audio stream callback."""
         if not self.is_running:
             return
 
         window = self.playback_window
-        arrival = time.monotonic() if window is not None else None
+        if window is not None and arrival is None:
+            arrival = time.monotonic()
         self.capture_clock.observe(frames, time_info, status, arrival)
         if window is not None and window.contains(arrival):
             self.playback_clock.observe(frames, time_info, status, arrival)
@@ -624,6 +641,8 @@ class Transcriber:
             writer.update(self.archive.capture_report())
         return dict(sample_rate=self.sample_rate, stream_opened=self.stream_opened,
                     decodes=self.decodes, audio_drops=self.audio_drops,
+                    transport_drops=self.capture_clock.transport_drops,
+                    transport_failed=self.capture_clock.transport_failed,
                     window_start_s=window.start_s, window_end_s=window.end_s,
                     session=self.capture_clock.totals(), playback=self.playback_clock.totals(),
                     writer=writer)
@@ -636,15 +655,6 @@ class Transcriber:
         decision the operator has already made on the pre-flight panel, and a writer that could
         be attached mid-capture would produce a file whose start time means nothing.
         """
-        # Re-resolve here rather than trusting what was resolved at warm-up. Minutes can pass
-        # between the two -- the operator reads the pre-flight panel, arms advisors, plugs in a
-        # headset -- and PortAudio's indices are positional, so a device appearing or leaving
-        # shifts every index after it. The name is the stable identity (AGENTS.md).
-        if self.device_name is not None:
-            idx, _ = self.resolve_input_device(self.device_name)
-            if idx is not None:
-                self.device_idx = idx
-
         # Opened before `is_running`, so no callback can fire while the file is half-built.
         # A failure here is reported and the session continues without an archive: losing the
         # recording must not lose the meeting (R39). The panel and the session record both say
@@ -681,6 +691,21 @@ class Transcriber:
         # ambiguity was the entire obstacle to diagnosing it.
         logger.info(f"[{self.role}] Opening input: name={self.device_name!r} "
                     f"index={self.device_idx} rate={self.sample_rate}")
+        if self.device_name is not None:
+            # GlobalState always supplies a name, including "" for system default.
+            # Resolve in the fresh PortAudio device table, after tap publication.
+            self.live_input = LiveInput(self._receive_live, self._capture_loss)
+            self.device_idx, resolved = self.live_input.start(
+                self.device_name, self.sample_rate, self.block_size)
+            self.stream_opened = self.device_idx is not None
+            if self.stream_opened:
+                logger.info("[%s] Capture worker live on %r", self.role, resolved)
+            else:
+                logger.error("[%s] No device resolved, track silent", self.role)
+            return
+
+        # The standalone timing probe wraps the in-process callback to sample
+        # the native and PortAudio clocks together. It supplies only an index.
         if self.device_idx is None:
             logger.error(f"[{self.role}] No device resolved for {self.device_name!r}; "
                          f"this track will be silent for the whole session.")
@@ -707,6 +732,10 @@ class Transcriber:
         not still running when the interpreter exits — hard-killing mid-inference aborts with
         `mutex lock failed: Invalid argument` (observed 2026-08-11 during V52 teardown).
         """
+        # Keep accepting queued blocks until the worker closes the stream and drains.
+        if getattr(self, "live_input", None) is not None:
+            self.live_input.close()
+            self.live_input = None
         self.is_running = False
         if getattr(self, "stream", None) is not None:
             try:
