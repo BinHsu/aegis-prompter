@@ -10,13 +10,19 @@ All notable changes to this project are documented in this file.
 ### Changed
 - Each live input now runs its PortAudio callback in a separate Python process
   so Streamlit refreshes cannot hold its interpreter lock. Capture reports
-  include worker transport loss. The 16 GB M4 playback check remains pending.
+  include worker transport loss. The 210 s refresh-on playback check passed
+  on a 16 GB M4 at `f7a0829` before the caption layout change.
+- Running captions now span the page. One previous turn appears above the
+  larger current turn, with each translation directly below its source.
 - Reviewed weights now load with file list, size and timestamp checks.
   Setup still hashes the files. [Full verification](docs/local-pair-setup.md#check-installed-files)
   is available at launch. Consolidated the earlier benchmark tools into
   the speech and translation screens.
 
 ### Fixed
+- Stop reaps an unresponsive capture worker. Start shows the underlying
+  PortAudio open error. During capture, track warnings flag missing audio,
+  queue drops and worker failures.
 - Fixed cold startup after Archive Re-listen. Running Archive first no longer
   prevents the initial model download. Inference remains offline.
 - Blocked S2 with T2 after the pair exceeded 7 GB. A blocked subtitle

@@ -12,6 +12,7 @@ from audio_devices import resolve_input_device
 
 # Same 90 s bound as the VAD queue. Only the sender may wait for the UI process.
 BUFFER_BLOCKS = 3000
+STOP_TIMEOUT = 2
 FLAGS = ("input_overflow", "input_underflow", "output_overflow", "output_underflow",
          "priming_output")
 
@@ -42,7 +43,13 @@ def serve(channel):
     with sd.RawInputStream(device=index, channels=1, samplerate=rate, blocksize=size,
                            dtype="float32", callback=capture) as stream:
         channel.send((index, resolved))
+        reported = 0
         while not channel.poll():
+            # Only the sender touches the socket. Report overflow before Stop.
+            total = dropped
+            if total > reported:
+                channel.send({"drops": total - reported})
+                reported = total
             try:
                 channel.send(blocks.get(timeout=0.1))
             except queue.Empty:
@@ -53,7 +60,7 @@ def serve(channel):
     # No more callbacks. Send every accepted block before reporting the final loss.
     while not blocks.empty():
         channel.send(blocks.get_nowait())
-    channel.send(dropped)
+    channel.send(dropped - reported)
 
 
 class LiveInput:
@@ -79,7 +86,12 @@ class LiveInput:
             self.channel.send((name, rate, size))
             if not self.channel.poll(15):
                 raise TimeoutError("Timed out opening audio input")
-            device = self.channel.recv()
+            try:
+                device = self.channel.recv()
+            except EOFError as exc:
+                raise RuntimeError("Audio worker exited before opening input") from exc
+            if isinstance(device, dict):
+                raise RuntimeError(device["error"])
             if device is None:
                 self.close()
                 return None, ""
@@ -95,6 +107,12 @@ class LiveInput:
         try:
             while True:
                 packet = self.channel.recv()
+                if isinstance(packet, dict):
+                    if "error" in packet:
+                        self.report_loss(None)
+                        return
+                    self.report_loss(packet["drops"])
+                    continue
                 if isinstance(packet, int):
                     if packet:
                         self.report_loss(packet)
@@ -114,16 +132,27 @@ class LiveInput:
                 self.channel.send("stop")
             except OSError:
                 pass
-            self.reader.join(timeout=10)
+        # Keep the reader draining while the child exits. Closing the socket
+        # first can lose the final packets or strand a thread in recv().
+        if self.process is not None:
+            try:
+                self.process.wait(timeout=STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                self.process.terminate()
+                try:
+                    self.process.wait(timeout=1)
+                except subprocess.TimeoutExpired:
+                    self.process.kill()
+                    self.process.wait(timeout=1)
+                # A live reader reports the missing final packet on EOF.
+                if not self.reader:
+                    self.report_loss(None)
+            self.process = None
+        if self.reader:
+            self.reader.join(timeout=STOP_TIMEOUT)
             if self.reader.is_alive():
                 self.report_loss(None)
         self.channel.close()
-        if self.process is not None:
-            try:
-                self.process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                self.report_loss(None)
-            self.process = None
 
 
 if __name__ == "__main__":
@@ -132,3 +161,10 @@ if __name__ == "__main__":
             serve(link)
         except (EOFError, BrokenPipeError, ConnectionResetError):
             pass
+        except Exception as exc:
+            # Send text, never an exception object requiring the driver's
+            # classes or native state to be reconstructed in the UI process.
+            try:
+                link.send({"error": f"{type(exc).__name__}: {exc}"})
+            except OSError:
+                pass

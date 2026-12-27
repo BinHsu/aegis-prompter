@@ -824,3 +824,42 @@ def test_reviewed_speech_requires_opt_in_and_reset_restores_default(app_env, mon
     assert not at.exception
     assert at.selectbox(key="cfg_speech").value == bootstrap.FIELDS_BY_KEY["ASR_MODEL"].default
     assert not at.text_input(key="cfg_ASR_OPT_IN").value
+
+
+def test_running_captions_and_track_failures(app_env, monkeypatch):
+    from types import SimpleNamespace
+
+    configure(app_env)
+    monkeypatch.setattr(bootstrap, "is_local_host", lambda host: True)
+    bootstrap.set_readiness(bootstrap.READY, "ready")
+    entries = [
+        {"role": "Participant", "text": "Oldest turn"},
+        {"role": "Speaker (You)", "text": "Previous turn"},
+        {"role": "Participant", "text": "Current turn", "translation_status": "done",
+         "translation": "Translated line"},
+    ]
+    speaker = SimpleNamespace(get_rms=lambda: 0, stream_opened=True, audio_drops=3,
+                              capture_clock=SimpleNamespace(transport_failed=True))
+    participant = SimpleNamespace(
+        get_rms=lambda: 0, stream_opened=True, audio_drops=0,
+        capture_clock=SimpleNamespace(transport_failed=False, warning=lambda: "2 ADC gaps"),
+    )
+    state = SimpleNamespace(
+        is_running=True, transcriber_me=speaker, transcriber_other=participant,
+        me_name="Speaker", other_name="Participant", advisor=None,
+        buffer=SimpleNamespace(get_full_dialogue=lambda: entries, get_advice_slots=lambda: {}),
+    )
+    monkeypatch.setitem(sys.modules, "global_state", SimpleNamespace(get_global_state=lambda: state))
+    at = AppTest.from_file(APP, default_timeout=60)
+    at.query_params["role"] = "staff"
+    at.run()
+    assert not at.exception
+    assert any("Speaker capture worker failed" in e.value for e in at.error)
+    assert any("Participant" in w.value and "2 ADC gaps" in w.value for w in at.warning)
+    assert any("Speaker transcription queue dropped 3" in w.value for w in at.warning)
+    band, = [m for m in at.markdown if 'class="transcript-box"' in m.value]
+    assert band.value.count('class="turn ') == 2
+    assert "Oldest turn" not in band.value
+    assert band.value.index("Previous turn") < band.value.index("Current turn")
+    assert band.value.index("Current turn") < band.value.index("Translated line")
+    assert not any(band in col.markdown for col in at.columns)

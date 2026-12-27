@@ -134,7 +134,11 @@ def test_failed_writer_cannot_hang_stop_with_a_full_queue(track, tmp_path, monke
 def fake_input(tmp_path, monkeypatch, track):
     """Launch the real helper with deterministic PortAudio instead of a microphone."""
     (tmp_path / "sounddevice.py").write_text("""
+import os
 from types import SimpleNamespace
+
+class PortAudioError(Exception):
+    pass
 
 def query_devices():
     return [{"name": "Synthetic input", "max_input_channels": 1}]
@@ -144,6 +148,8 @@ class RawInputStream:
 
     def __init__(self, device, channels, samplerate, blocksize, dtype, callback):
         assert (device, channels, samplerate, blocksize, dtype) == (0, 1, 16000, 480, "float32")
+        if os.getenv("FAKE_INPUT") == "busy":
+            raise PortAudioError("Device unavailable [PaErrorCode -9985]")
         self.callback = callback
 
     def __enter__(self):
@@ -155,6 +161,9 @@ class RawInputStream:
         return self
 
     def __exit__(self, *args):
+        if os.getenv("FAKE_INPUT") == "hung":
+            import time
+            time.sleep(30)
         # Last block delivered during Stop must still reach the WAV.
         self.callback(bytes(480 * 4), 480, SimpleNamespace(inputBufferAdcTime=1.12), None)
 """)
@@ -219,3 +228,60 @@ def test_worker_loss_is_distinct_from_vad_and_writer_drops(track):
     assert report["transport_drops"] == 5 and report["transport_failed"]
     assert report["audio_drops"] == report["writer"]["dropped_blocks"] == 0
     assert "Capture worker drops: 5" in track.capture_clock.warning()
+
+
+def test_stop_reaps_a_hung_input_and_joins_the_reader(fake_input, monkeypatch):
+    import capture_worker
+    import time
+
+    monkeypatch.setenv("FAKE_INPUT", "hung")
+    monkeypatch.setattr(capture_worker, "STOP_TIMEOUT", 0.25)
+    live = capture_worker.LiveInput(fake_input._receive_live, fake_input._capture_loss)
+    live.start("Synthetic", 16000, 480)
+    worker = live.process
+    started = time.monotonic()
+    live.close()
+    assert time.monotonic() - started < 3
+    assert worker.returncode is not None and worker.returncode != 0
+    assert not live.reader.is_alive()
+    assert fake_input.capture_clock.transport_failed
+    live.close()
+
+
+def test_start_surfaces_portaudio_open_failure(fake_input, monkeypatch):
+    monkeypatch.setenv("FAKE_INPUT", "busy")
+    try:
+        with pytest.raises(RuntimeError, match="PortAudioError: Device unavailable .*9985"):
+            fake_input.start()
+        assert fake_input.live_input.process is None
+        assert fake_input.live_input.channel.closed
+    finally:
+        fake_input.stop()
+
+
+def test_transport_overflow_reaches_the_reader_before_stop(monkeypatch):
+    import capture_worker
+    from contextlib import contextmanager
+
+    @contextmanager
+    def stream(callback, **kwargs):
+        for _ in range(3):
+            callback(bytes(4), 1, SimpleNamespace(inputBufferAdcTime=1.), None)
+        yield SimpleNamespace(active=True)
+
+    monkeypatch.setattr(capture_worker, "BUFFER_BLOCKS", 1)
+    monkeypatch.setattr(capture_worker, "resolve_input_device", lambda name: (0, name))
+    monkeypatch.setitem(sys.modules, "sounddevice", SimpleNamespace(RawInputStream=stream))
+    sent = []
+    requests = iter([("Synthetic", 16000, 1), "stop"])
+    channel = SimpleNamespace(recv=lambda: next(requests), send=sent.append,
+                              poll=iter([False, True]).__next__)
+    capture_worker.serve(channel)
+    assert sent[1] == {"drops": 2}
+    assert sent[-1] == 0  # No double-counting in the terminal packet.
+    packets = iter(sent[1:])
+    losses = []
+    live = capture_worker.LiveInput(lambda *args: None, losses.append)
+    live.channel = SimpleNamespace(recv=lambda: next(packets))
+    live._receive()
+    assert losses == [2]
