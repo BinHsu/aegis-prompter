@@ -84,6 +84,8 @@ def decoder(key, *, installed=None):
         def whisper(audio):
             text = decode(audio)
             return text, decode.last_language
+
+        whisper.preview = decode.preview  # Text only, same greedy pass as live capture.
         return whisper
 
     from mlx_audio.stt.utils import load_model

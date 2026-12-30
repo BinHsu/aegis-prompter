@@ -105,6 +105,10 @@ SETTINGS_FIELDS = [
                "changes nothing else.",
           warning="A token is a credential. It is stored in `.env` like the others and is never "
                   "rendered to a remote browser (R43)."),
+    Field("PROVISIONAL_SOURCE", "Show provisional source captions", default="false",
+          help="Set to true for lighter, revisable words while someone speaks. Only final "
+               "lines are saved, translated or sent to advisors. Extra decoding may increase "
+               "latency. Requires the voice gate and a restart."),
     # **On by default since 2026-08-20** (`docs/decisions/0015`), on the operator's decision after
     # V97 measured an hour with it genuinely live: 67 rejections, worst-case queue dwell down from
     # 6521 to 2898 ms, and latency unchanged within noise. Ungated the shipped model invents an
@@ -395,6 +399,11 @@ _applied_lock = threading.Lock()
 _applied_fingerprint = None
 
 
+def provisional_enabled(settings):
+    """Existing configurations and unrecognized values keep final-only captions."""
+    return (settings.get("PROVISIONAL_SOURCE") or "").strip().lower() in ("true", "yes", "on", "1")
+
+
 def fingerprint(settings):
     """A stable digest of the settings that this process bakes into its environment.
 
@@ -403,10 +412,9 @@ def fingerprint(settings):
     """
     # `VAD_*` are here for the same reason `ASR_MODEL` is: `voice_gate` caches its pipeline in a
     # module global, so a changed model id cannot take effect in a live process. The gate toggle
-    # and its floor are baked into each `Transcriber` at warm-up, which a running session does not
-    # redo -- so all three demand a restart rather than appearing to apply and not applying.
+    # and its floor, like the caption mode, are bound to each track at warm-up.
     keys = ("STORAGE_ROOT", "AUDIO_ARCHIVE_DIR", "ASR_MODEL", "ASR_OPT_IN", "EMBEDDING_MODEL",
-            "VAD_GATE", "VAD_MODEL", "VAD_MIN_SPEECH")
+            "VAD_GATE", "VAD_MODEL", "VAD_MIN_SPEECH", "PROVISIONAL_SOURCE")
     return "|".join(f"{k}={settings.get(k, '')}" for k in keys)
 
 

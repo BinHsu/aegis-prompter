@@ -267,6 +267,15 @@ def test_changing_a_baked_in_setting_requires_a_restart(tmp_path, monkeypatch):
     assert bootstrap.needs_restart(recoloured) is False
 
 
+def test_provisional_source_requires_explicit_opt_in_and_restart():
+    assert bootstrap.FIELDS_BY_KEY["PROVISIONAL_SOURCE"].default == "false"
+    assert not bootstrap.provisional_enabled({})
+    assert not bootstrap.provisional_enabled({"PROVISIONAL_SOURCE": "invalid"})
+    enabled = {"PROVISIONAL_SOURCE": " True "}
+    assert bootstrap.provisional_enabled(enabled)
+    assert bootstrap.fingerprint({}) != bootstrap.fingerprint(enabled)
+
+
 def test_a_revoked_boot_cannot_overwrite_restart_required(monkeypatch):
     """A warm-up that finishes after the operator changed the storage root must not flip the
     UI back to Ready — that was the race that made Start pressable against the wrong HF_HOME."""

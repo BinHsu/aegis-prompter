@@ -48,6 +48,7 @@ class StampedQueue(queue.Queue):
         self.paced = False
         self.in_flight = False
         self.pending = 0
+        self.preview_type = ()
 
     def busy(self):
         with self.mutex:
@@ -70,6 +71,10 @@ class StampedQueue(queue.Queue):
         if isinstance(item, threading.Event):
             item.set()
             raise queue.Empty
+        if isinstance(item, self.preview_type):
+            self.in_flight = True
+            self.current = None  # A failed preview must never mark an earlier final failed.
+            return item
         if self.upstream is None:
             self.position += BLOCK
             if item[1]:
@@ -145,8 +150,19 @@ class Track:
         self.frames = StampedQueue()
         self.segments = StampedQueue(self.frames)
         self.sink = sink
+        self.revisions = []
+
+    def set_provisional(self, role, text):
+        # The same single ASR worker publishes each track's previews and finals.
+        # Rejection, filtering or decode failure discards uncommitted revisions.
+        if text:
+            self.revisions.append((time.monotonic(), text))
+        else:
+            self.revisions.clear()
 
     def add_entry(self, role, text):
+        if self.revisions:
+            self.segments.current["revisions"], self.revisions = self.revisions, []
         return self.sink.add(self.segments.current, text)
 
 
@@ -262,6 +278,9 @@ def make_decoder(infer, track, normalize):
             raise
         decode.last_language = normalize(language, text)
         return text
+
+    if hasattr(infer, "preview"):
+        decode.preview = infer.preview
     return decode
 
 
@@ -297,11 +316,13 @@ def replay(args, wavs, sink, stack, translator, speech_dir=None):
     tracks = []
     for wav in wavs:
         data = Track(sink)
+        data.segments.preview_type = asr.Preview
 
         decode = make_decoder(infer, data, asr.normalize_language)
         with patch.object(asr, "resolve_backend", return_value=(args.speech, decode)):
             track = asr.Transcriber(None, tr.ROLE_PARTICIPANT, data, model_path=args.speech,
-                                    gate=(True, voice_gate.DEFAULT_MODEL_ID, .25))
+                                    gate=(True, voice_gate.DEFAULT_MODEL_ID, .25),
+                                    provisional=getattr(args, "provisional", False))
         track.audio_queue, track.inference_queue = data.frames, data.segments
         tracks.append(track)
 
@@ -452,7 +473,7 @@ def run(args):
     return dict(speech=args.speech, translation=args.translator, target=args.target,
                 chip=chip, ram_bytes=ram, pressure_before=before, pressure_after=after,
                 mode="paced" if args.paced else "stress" if args.accelerated else "realtime",
-                accelerated=args.accelerated, paced=args.paced,
+                accelerated=args.accelerated, paced=args.paced, provisional=args.provisional,
                 duration_s=seconds, replay_s=elapsed, load=load_s,
                 **metrics, **summarize(tracks, seconds, not args.wav))
 
@@ -466,10 +487,14 @@ if __name__ == "__main__":
     parser.add_argument("--target", choices=("zh-CN", "en"))
     parser.add_argument("--wav", type=Path, help="Public mono 16 kHz WAV under fixtures/asr")
     parser.add_argument("--seconds", type=float, default=600)
+    parser.add_argument("--provisional", action="store_true",
+                        help="Measure provisional source captions during real-time replay")
     speed = parser.add_mutually_exclusive_group()
     speed.add_argument("--paced", action="store_true", help="Skip idle gaps between segment dispatches")
     speed.add_argument("--accelerated", action="store_true", help="Queue stress only, not live latency")
     args = parser.parse_args()
+    if args.provisional and (args.accelerated or args.paced):
+        parser.error("Provisional timings require real-time replay")
     os.environ.update(HF_HOME=str(HOME), HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
                       HF_HUB_DISABLE_IMPLICIT_TOKEN="1", TRANSFORMERS_OFFLINE="1",
                       PYANNOTE_METRICS_ENABLED="0")

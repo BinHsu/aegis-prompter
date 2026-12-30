@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- Optional provisional captions show revisable words while a person speaks.
+  Only the final line enters the transcript and translation pipeline.
+  Enable `PROVISIONAL_SOURCE` in Configure or pass `--provisional` to replay.
 - [Pair replay](docs/pair-replay.md#source-text-timing-and-revisions) now
   reports first words, final source latency and word changes per track,
   including separate first-word timings for segments longer than eight seconds.

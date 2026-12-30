@@ -91,6 +91,21 @@ loads as measurements of a live call. Each row names its `mode` as
 
 ## Source text timing and revisions
 
+For the #15 comparison, run one pair at a time with the benchmark cache.
+Append `--provisional` to each command for its second pass. This flag
+enables the same 600 ms preview interval as the app and requires real time.
+Whisper uses one greedy pass (`temperature=0.0`) for each preview to avoid
+sampled retries on unfinished speech. Its final decode keeps the default
+temperature schedule. Both Cohere models use their normal decoder throughout.
+Keep the gate enabled for both passes. S2 uses T6 because S2 with T2 exceeds
+the 7 GB limit.
+
+```sh
+.venv/bin/python tools/replay_pair.py S1 T2 --target en --seconds 600
+.venv/bin/python tools/replay_pair.py S2 T6 --target en --seconds 600
+.venv/bin/python tools/replay_pair.py S3 T2 --target en --seconds 600
+```
+
 Read `source_metrics.A` and `source_metrics.B` separately. Timing pairs are
 [p50, p95] in seconds. Empty samples give `null`. Only segments with a final
 source line count, even if translation was skipped or failed. Check the

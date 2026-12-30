@@ -160,7 +160,7 @@ class _FakeState:
         self.buffer = self
         self._entries = entries
 
-    def get_full_dialogue(self):
+    def live_captions(self):
         return list(self._entries)
 
 
@@ -381,3 +381,22 @@ def test_a_session_that_never_finishes_still_says_it_was_armed(tmp_path):
     # No finish_session call at all.
     content = (tmp_path / "history" / "Meeting_S_CRASH.md").read_text(encoding="utf-8")
     assert "**Audio retained**: yes" in content
+
+
+def test_live_captions_escape_replace_and_clear_independent_drafts():
+    state = _FakeState([])
+    buf = state.buffer = DialogueBuffer()
+    buf.set_provisional("Participant", "old")
+    buf.set_provisional("Speaker (You)", "meeting")
+    buf.set_provisional("Participant", "<script>")
+    rendered = _transcript()(state)
+    assert "old" not in rendered and "<script>" not in rendered
+    assert "&lt;script&gt;" in rendered and "meeting" in rendered
+    assert rendered.count("Provisional") == 2
+    assert not buf.get_full_dialogue()
+    buf.add_entry("Participant", "approved")
+    result = _transcript()(state)
+    assert "approved" in result and "meeting" in result and "script&gt;" not in result
+    assert result.count("Provisional") == 1
+    buf.clear()
+    assert not buf.live_captions()

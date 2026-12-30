@@ -12,8 +12,10 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 ## Source captions (#13)
 
 The [final-only baseline](docs/pair-results.md#source-latency-baseline-for-13)
-is measured (**V118**). The next PR will compare provisional source text
-against this run and verify that only final lines reach downstream consumers.
+is measured (**V118**). Provisional source captions (#15) remain opt-in (**V119**).
+Repeat the [source comparison](docs/pair-replay.md#source-text-timing-and-revisions)
+on the 16 GB M4 and check whether the first words arrive early enough to
+help listeners follow a live meeting.
 
 ## Participant capture investigation (#10)
 

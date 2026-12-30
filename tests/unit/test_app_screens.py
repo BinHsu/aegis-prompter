@@ -847,7 +847,7 @@ def test_running_captions_and_track_failures(app_env, monkeypatch):
     state = SimpleNamespace(
         is_running=True, transcriber_me=speaker, transcriber_other=participant,
         me_name="Speaker", other_name="Participant", advisor=None,
-        buffer=SimpleNamespace(get_full_dialogue=lambda: entries, get_advice_slots=lambda: {}),
+        buffer=SimpleNamespace(live_captions=lambda: entries, get_advice_slots=lambda: {}),
     )
     monkeypatch.setitem(sys.modules, "global_state", SimpleNamespace(get_global_state=lambda: state))
     at = AppTest.from_file(APP, default_timeout=60)
@@ -863,3 +863,11 @@ def test_running_captions_and_track_failures(app_env, monkeypatch):
     assert band.value.index("Previous turn") < band.value.index("Current turn")
     assert band.value.index("Current turn") < band.value.index("Translated line")
     assert not any(band in col.markdown for col in at.columns)
+
+    entries.append(dict(role="Speaker (You)", text="Next <idea>", provisional=True))
+    at.run()
+    assert not at.exception
+    band, = [m for m in at.markdown if 'class="transcript-box"' in m.value]
+    assert "Previous turn" not in band.value
+    assert band.value.index("Translated line") < band.value.index("Next &lt;idea&gt;")
+    assert 'class="turn turn-me provisional"' in band.value and "Provisional" in band.value
