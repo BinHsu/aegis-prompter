@@ -27,6 +27,33 @@ The installed app blocks that combination.
 .venv/bin/python tools/summarize_pairs.py --complete
 ```
 
+## Source latency baseline for #13
+
+On 2026-12-30 the 48 GiB M4 Pro replayed the first 600 seconds of both
+ASCEND tracks together in real time. This run used the capture code from
+PR #12 at `058e251`, Whisper large-v3-turbo and Gemma with English as
+the subtitle target. Repeat with the [benchmark cache](pair-replay.md).
+
+```sh
+.venv/bin/python tools/replay_pair.py S1 T2 --target en --seconds 600
+```
+
+Each time is p50 / p95 in seconds. The first words appear only when the
+final source line enters memory. The first two timings start at speech
+onset and the last starts at the end of the last voiced frame. See the
+[metric definitions](pair-replay.md#source-text-timing-and-revisions).
+
+| Track | Final lines | First words | First words, span >8 s (n) | Final text | Changed words, raw / simplified | CER, raw / simplified |
+|---|---:|---:|---:|---:|---:|---:|
+| A | 101 | 3.081 / 9.275 | 13.124 / 17.241 (5) | 1.443 / 2.736 | 0% / 0% | 23.50% / 22.94% |
+| B | 126 | 4.644 / 11.029 | 11.184 / 14.560 (12) | 1.434 / 2.449 | 0% / 0% | 29.69% / 23.47% |
+
+Both tracks exceeded the 1.0 s median and 1.5 s p95 targets for both
+source timings. The long-segment samples are small, especially on A.
+There were no provisional revisions across 737 final words on A and
+1,510 on B. One filtered ASR segment produced no line. All 130 eligible
+translations completed. These timings exclude display refresh.
+
 ## Pair measurements
 
 Paced replay skips idle gaps. Delays estimate end-of-speech to final subtitle and cannot establish live performance.

@@ -69,6 +69,10 @@ def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypa
     assert report["coverage"] == 1 and report["delay"][0] > 0
     assert {turn["track"] for turn in report["turns"]} == {"A", "B"}
     for turn in report["turns"]:
+        metrics = report["source_metrics"][turn["track"]]
+        assert metrics["first_words_s"] == pytest.approx([turn["asr_s"] + 2.01] * 2)
+        assert metrics["first_words_over_8s_s"] is None
+        assert metrics["changed_words"]["ratio"] == metrics["changed_words_t2s"]["ratio"] == 0
         assert turn["language"] == "en"
         assert turn["delay_s"] >= turn["asr_s"]
         if paced:
@@ -165,3 +169,61 @@ def test_replay_refuses_private_or_disqualified_pair(tmp_path):
         pair.installed_pair(tmp_path, "S2", "T2")
     with pytest.raises(ValueError, match="no admitted"):
         pair.installed_pair(tmp_path, "S7", "T2")
+
+
+def test_span_includes_short_pauses_and_resets_after_rejection_and_cap():
+    track = pair.Track(pair.Sink())
+    frames = track.frames
+
+    def feed(speech, count):
+        for _ in range(count):
+            frames.put((None, speech))
+            frames.get()
+
+    feed(True, 3)  # Too short to reach the inference queue.
+    feed(False, 13)
+    feed(True, 20)
+    feed(False, 5)
+    feed(True, 480)  # Duration cap.
+    track.segments.put("long")
+    feed(True, 10)
+    feed(False, 13)
+    track.segments.put("short")
+    assert track.segments.get() == "long"
+    assert track.segments.current["span_s"] == pytest.approx(505 * .03)
+    assert track.segments.get() == "short"
+    assert track.segments.current["span_s"] == pytest.approx(.3)
+
+
+def test_source_metrics_include_revisions_and_exclude_text(monkeypatch):
+    monkeypatch.setitem(sys.modules, "opencc", SimpleNamespace(
+        OpenCC=lambda mode: SimpleNamespace(convert=lambda x: x.replace("\u8eca", "\u8f66"))))
+    sink = pair.Sink()
+    track = pair.Track(sink)
+    monkeypatch.setattr(pair.time, "monotonic", lambda: 12.)
+    rows = track.segments.rows
+    rows.append(dict(end=11., audio_s=11., span_s=10.,
+                     revisions=[(3., "TAKE, a bus!"), (5., "take a \u8eca")]))
+    sink.add(rows[-1], "Take the \u8f66")
+    rows.append(dict(end=9., audio_s=9., span_s=8.))
+    sink.add(rows[-1], "Go")
+    rows.append(dict(end=8., audio_s=8., span_s=7., status="ASR filtered"))
+    tracks = [SimpleNamespace(inference_queue=q) for q in (track.segments, pair.StampedQueue())]
+    report = pair.summarize(tracks, 12, False)
+    assert "TAKE" not in json.dumps(report)
+    metrics = report["source_metrics"]["A"]
+    assert metrics["lines"] == 2 and metrics["over_8s"] == 1
+    assert metrics["first_words_s"] == pytest.approx([6.5, 10.55])
+    assert metrics["first_words_over_8s_s"] == [2., 2.]
+    assert metrics["final_text_s"] == pytest.approx([2., 2.9])
+    assert metrics["changed_words"] == dict(edits=3, final_words=4, ratio=.75)
+    assert metrics["changed_words_t2s"] == dict(edits=2, final_words=4, ratio=.5)
+    empty = report["source_metrics"]["B"]
+    assert empty["first_words_s"] is None and empty["changed_words"]["ratio"] is None
+
+
+def test_changed_counts_deletions_and_replacements_but_not_insertions():
+    assert pair.changed(pair.words("Go, NOW!"), pair.words("go there now.")) == 0
+    assert pair.changed(pair.words("go home now"), pair.words("go")) == 2
+    assert pair.changed(pair.words("go home"), pair.words("home go")) == 1
+    assert pair.words("Test\u9999\u6e2f\u3002") == ["test", "\u9999", "\u6e2f"]

@@ -1101,18 +1101,21 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
-### `tests/unit/test_replay_pair.py` — 167 lines
+### `tests/unit/test_replay_pair.py` — 229 lines
 
 Pair replay tests over synthetic frames and stub engines. No native models or devices.
 
 - `test_public_path_must_stay_inside_fixtures()` (L14)
 - `test_pair_replay_times_both_tracks_and_preserves_language()` (L30)
-- `test_gate_skips_and_failures_are_not_hidden()` (L82)
-- `test_pacer_skips_only_idle_remainder_and_preserves_overlapping_arrivals()` (L100)
-- `test_boundary_matches_silence_and_duration_limits()` (L118)
-- `test_fast_cer_agrees_with_original_metric()` (L128)
-- `test_replay_reuses_verified_installations_only()` (L140)
-- `test_replay_refuses_private_or_disqualified_pair()` (L161)
+- `test_gate_skips_and_failures_are_not_hidden()` (L86)
+- `test_pacer_skips_only_idle_remainder_and_preserves_overlapping_arrivals()` (L104)
+- `test_boundary_matches_silence_and_duration_limits()` (L122)
+- `test_fast_cer_agrees_with_original_metric()` (L132)
+- `test_replay_reuses_verified_installations_only()` (L144)
+- `test_replay_refuses_private_or_disqualified_pair()` (L165)
+- `test_span_includes_short_pauses_and_resets_after_rejection_and_cap()` (L174)
+- `test_source_metrics_include_revisions_and_exclude_text()` (L198)
+- `test_changed_counts_deletions_and_replacements_but_not_insertions()` (L225)
 
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
@@ -1783,37 +1786,41 @@ Re-listen to any audio or video file, not only a session this application retain
 - `parse_args()` (L176)
 - `main()` (L202)
 
-### `tools/replay_pair.py` — 414 lines
+### `tools/replay_pair.py` — 480 lines
 
 Replay a public WAV through one offline speech and subtitle pair on macOS.
 
-- `public_file()` (L26)
-- `class StampedQueue` (L37)
+- `public_file()` (L27)
+- `class StampedQueue` (L38)
   - `busy()`
   - `put()`
   - `get()`
   - `drain()`
-- `class Sink` (L96)
+- `class Sink` (L103)
   - `add()`
   - `set_translation()`
   - `drain()`
-- `class Track` (L132)
+- `class Track` (L143)
   - `add_entry()`
-- `class Backend` (L142)
+- `class Backend` (L153)
   - `translate()`
   - `close()`
-- `class Boundary` (L156)
+- `class Boundary` (L167)
   - `closes()`
-- `class Pacer` (L173)
+- `class Pacer` (L184)
   - `dispatch()`
-- `busy()` (L188)
-- `feed()` (L198)
-- `make_decoder()` (L244)
-- `installed_pair()` (L257)
-- `replay()` (L275)
-- `cer()` (L308)
-- `summarize()` (L334)
-- `run()` (L360)
+- `busy()` (L199)
+- `feed()` (L209)
+- `make_decoder()` (L255)
+- `installed_pair()` (L268)
+- `replay()` (L286)
+- `cer()` (L319)
+- `words()` (L345)
+- `changed()` (L352)
+- `revision_counts()` (L367)
+- `source_metrics()` (L382)
+- `summarize()` (L399)
+- `run()` (L426)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 

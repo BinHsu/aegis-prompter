@@ -3216,6 +3216,13 @@ Verified with Command Line Tools `clang` only — **no Xcode required**.
   shipped encoder is already right 85% of the time. **Neither should be bought before the real meeting
   says the slot is worth improving at all.**
 
+- **V118 — Final-only captions miss the first-word target on both tracks.**
+  In a 600 s real-time [ASCEND replay](docs/pair-results.md#source-latency-baseline-for-13)
+  on a 48 GiB M4 Pro with S1T2 on 2026-12-30, median speech onset to
+  in-memory text was 3.081 s on A and 4.644 s on B. Median time from
+  the last voiced frame to that same line was 1.443 s and 1.434 s.
+  The replay excludes screen refresh and measures no provisional decoding.
+
 - **V117 — One of twelve speech and subtitle combinations exceeded the 7 GB limit.**
   On 2026-12-25, a 48 GiB M4 Pro replayed the same ten minutes of public
   two-track ASCEND audio for four speech models, three translators and two
