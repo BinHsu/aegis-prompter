@@ -1002,7 +1002,8 @@ def test_only_final_source_reaches_the_record_advisor_prompt_and_copy(
 
 
 @pytest.mark.parametrize("gate_on,enabled", [(True, True), (True, False), (False, True)])
-def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enabled):
+@pytest.mark.parametrize("agreement", [False, True])
+def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enabled, agreement):
     import voice_gate
     from dialogue_buffer import DialogueBuffer
 
@@ -1013,7 +1014,7 @@ def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enable
     monkeypatch.setattr(voice_gate, "has_speech", gate)
     buf = DialogueBuffer()
     track = asr.Transcriber(None, "Participant", buf, gate=(gate_on, "stub", .25),
-                            provisional=enabled)
+                            provisional=enabled, preview_agreement=agreement)
     track.start(open_input_stream=False)
     try:
         block = np.zeros(track.block_size, dtype=np.int16)
@@ -1035,7 +1036,8 @@ def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enable
         track.stop()
 
 
-def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, monkeypatch):
+@pytest.mark.parametrize("agreement", [False, True])
+def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, monkeypatch, agreement):
     from dialogue_buffer import DialogueBuffer
 
     asr, _ = audio_stack
@@ -1049,7 +1051,8 @@ def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, m
     monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
     buf = DialogueBuffer()
     speaker, other = [asr.Transcriber(None, role, buf, gate=(True, "stub", .25),
-                                      provisional=True) for role in ("Speaker", "Participant")]
+                                      provisional=True, preview_agreement=agreement)
+                      for role in ("Speaker", "Participant")]
     assert calls == [16000, 16000]  # Both tracks warmed up.
     calls.clear()
     speaker.is_running = True
@@ -1063,3 +1066,12 @@ def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, m
     speaker._segment += 1
     speaker._decode_preview(request)
     assert not buf.live_captions() and not calls
+    if agreement:
+        other.is_running = True
+        current = asr.Preview(speaker._segment, request.audio)
+        speaker._decode_preview(current)
+        other._decode_preview(request)
+        assert not buf.live_captions()  # Each track has seen only one usable pass.
+        speaker._decode_preview(current)
+        assert buf.live_captions() == [
+            dict(role="Speaker", text="Only when free", provisional=True)]

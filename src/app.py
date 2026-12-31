@@ -125,7 +125,8 @@ def begin_capture(**arming):
                     state.warm_up(asr_model=(current.get("ASR_MODEL") or "").strip() or None,
                                   mic_device=(current.get("MIC_DEVICE") or "").strip(),
                                   gate=voice_gate.settings_from(current),
-                                  provisional=bootstrap.provisional_enabled(current))
+                                  provisional=bootstrap.provisional_enabled(current),
+                                  preview_agreement=bootstrap.preview_agreement_enabled(current))
                     if not bootstrap.set_readiness(bootstrap.READY, boot_id=boot_id):
                         return
                     state.start_recording(**arming)

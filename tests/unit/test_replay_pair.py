@@ -236,6 +236,54 @@ def test_changed_counts_deletions_and_replacements_but_not_insertions():
     assert pair.words("Test\u9999\u6e2f\u3002") == ["test", "\u9999", "\u6e2f"]
 
 
+def test_agreement_compares_complete_words(replay_asr):
+    prefix = replay_asr.agreed_prefix
+    assert prefix("Look at cars", "look, at carpets") == "look, at"
+    assert prefix("We can", "We can't go") == "We"
+    assert prefix("Go\u9999\u6e2f", "GO\u9999\u8eca") == "GO\u9999"
+    assert prefix("Hello", "Hello!") == "Hello"
+    assert prefix("...", "...") == ""
+
+
+def test_agreement_retracts_and_resets_without_losing_edits(monkeypatch, replay_asr):
+    results = {20: "Go home", 40: "Go there", 60: "Stay there", 80: "Stay here"}
+    monkeypatch.setattr(pair, "decoder", lambda _: lambda x: (
+        results.get(len(x) // pair.BLOCK, "Stay here now"), "en"))
+    sink = pair.Sink()
+    args = SimpleNamespace(speech="S2", target="en", provisional=True, preview_agreement=True)
+    with ExitStack() as stack:
+        track, = pair.replay(args, [None], sink, stack, Mock())
+        segments = track.inference_queue
+
+        def feed(count, voiced=True):
+            for _ in range(count):
+                track.audio_queue.put((np.ones(pair.BLOCK, dtype="int16"), voiced))
+            track.audio_queue.drain()
+            segments.drain()
+
+        feed(20)
+        assert not track.buffer.revisions
+        feed(20)
+        assert track.buffer.revisions[-1][1] == "Go"
+        feed(20)
+        assert track.buffer.revisions[-1][1] == ""
+        feed(20)
+        assert track.buffer.revisions[-1][1] == "Stay"
+        feed(2)
+        feed(13, False)
+        results[20] = "Stay here"
+        feed(20)
+        assert not track.buffer.revisions
+        feed(2)
+        feed(13, False)
+        sink.drain()
+    first, second = segments.rows
+    assert first["source"] == second["source"] == "Stay here now"
+    assert [text for _, text in first["revisions"]] == ["Go", "", "Stay"]
+    assert "revisions" not in second
+    assert pair.revision_counts(segments.rows, lambda x: x)["edits"] == 1
+
+
 def test_replay_keeps_preview_times_on_their_own_segment(monkeypatch, replay_asr):
     """Drive the real queue wrappers without native inference, devices or wall-clock pacing."""
     asr = replay_asr
