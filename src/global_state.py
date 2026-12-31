@@ -126,7 +126,8 @@ class GlobalState:
 
         atexit.register(self._atexit_stop)
 
-    def warm_up(self, asr_model=None, mic_device=None, gate=None, provisional=False):
+    def warm_up(self, asr_model=None, mic_device=None, gate=None, provisional=False,
+                early_preview=False, preview_agreement=False):
         """Load the ASR models into the NPU. Touches no audio device, opens no stream.
 
         Split out of `start_recording` on purpose. Warm-up is minutes for a multilingual model,
@@ -175,6 +176,8 @@ class GlobalState:
             kwargs["gate"] = gate
             if provisional:
                 kwargs["provisional"] = True
+                kwargs["early_preview"] = early_preview
+                kwargs["preview_agreement"] = preview_agreement
 
             # Constructing a Transcriber is what preloads the model into the NPU.
             self.transcriber_me = Transcriber(role="Speaker (You)", device_idx=me_idx,

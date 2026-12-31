@@ -276,6 +276,28 @@ def test_provisional_source_requires_explicit_opt_in_and_restart():
     assert bootstrap.fingerprint({}) != bootstrap.fingerprint(enabled)
 
 
+def test_early_preview_requires_captions_and_explicit_opt_in():
+    assert bootstrap.FIELDS_BY_KEY["EARLY_PREVIEW"].default == "false"
+    assert not bootstrap.early_preview_enabled({"EARLY_PREVIEW": "true"})
+    captions = {"PROVISIONAL_SOURCE": "true"}
+    assert not bootstrap.early_preview_enabled(captions)
+    assert not bootstrap.early_preview_enabled(dict(captions, EARLY_PREVIEW="invalid"))
+    enabled = dict(captions, EARLY_PREVIEW=" Yes ")
+    assert bootstrap.early_preview_enabled(enabled)
+    assert bootstrap.fingerprint(captions) != bootstrap.fingerprint(enabled)
+
+
+def test_preview_agreement_requires_captions_and_explicit_opt_in():
+    assert bootstrap.FIELDS_BY_KEY["PREVIEW_AGREEMENT"].default == "false"
+    assert not bootstrap.preview_agreement_enabled({"PREVIEW_AGREEMENT": "true"})
+    captions = {"PROVISIONAL_SOURCE": "true"}
+    assert not bootstrap.preview_agreement_enabled(captions)
+    assert not bootstrap.preview_agreement_enabled(dict(captions, PREVIEW_AGREEMENT="invalid"))
+    enabled = dict(captions, PREVIEW_AGREEMENT=" Yes ")
+    assert bootstrap.preview_agreement_enabled(enabled)
+    assert bootstrap.fingerprint(captions) != bootstrap.fingerprint(enabled)
+
+
 def test_a_revoked_boot_cannot_overwrite_restart_required(monkeypatch):
     """A warm-up that finishes after the operator changed the storage root must not flip the
     UI back to Ready — that was the race that made Start pressable against the wrong HF_HOME."""

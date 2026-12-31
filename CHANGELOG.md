@@ -9,6 +9,10 @@ All notable changes to this project are documented in this file.
   Drafts appear below the two latest final turns and their translations.
   Only the final line enters the transcript and translation pipeline.
   Enable `PROVISIONAL_SOURCE` in Configure or pass `--provisional` to replay.
+  Two independent options work together or separately. `EARLY_PREVIEW`
+  (`--early-preview`) adds an attempt after 300 ms of speech.
+  `PREVIEW_AGREEMENT` (`--preview-agreement`) waits for two successive
+  passes to agree on the displayed words.
 - [Pair replay](docs/pair-replay.md#source-text-timing-and-revisions) now
   reports first words, final source latency and word changes per track,
   including separate first-word timings for segments longer than eight seconds.
