@@ -94,6 +94,12 @@ loads as measurements of a live call. Each row names its `mode` as
 For the #15 comparison, run one pair at a time with the benchmark cache.
 Append `--provisional` to each command for its second pass. This flag
 enables the same 600 ms preview interval as the app and requires real time.
+For S2 T6 and S3 T2, use `--provisional --preview-agreement` to test two-pass
+agreement at the same cadence. Each track shows only the opening words
+shared by its last two decoded previews of the same segment. Matching ignores
+case and surrounding punctuation, counts Han characters separately and
+keeps contractions intact. A lost prefix counts as a deletion. If no words
+agree, the final line supplies the first words. Check `preview_agreement` in the JSON.
 Whisper uses one greedy pass (`temperature=0.0`) for each preview to avoid
 sampled retries on unfinished speech. Its final decode keeps the default
 temperature schedule. Both Cohere models use their normal decoder throughout.
