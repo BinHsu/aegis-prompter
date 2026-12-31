@@ -341,10 +341,15 @@ def test_a_start_that_fails_after_the_backend_was_built_releases_it(state, stage
     state.translation_backend_factory = lambda settings: backend
     before = len(_threads())
     error = error_type("startup broke")
+    state._stop_system_audio = MagicMock()
+    state.transcriber_me.is_running = stage == "participant"
     _fail_at(state, stage, error)
     with pytest.raises(error_type) as caught:
         state.start_recording(enable_rag=False, translation_settings={"enabled": True})
     assert caught.value is error
+    state._stop_system_audio.assert_called_once()
+    if stage == "participant":
+        state.transcriber_me.stop.assert_called_once()
     assert state.is_running is False and state.stop_recording() is False
     assert backend.closed == 1
     assert state.translation is None and state.translation_service is None
@@ -863,3 +868,78 @@ def test_programmatic_factory_refuses_pair_without_replacing_either_model(monkey
     factory.assert_not_called()
     monkeypatch.setenv("ASR_MODEL", "CohereLabs/cohere-transcribe-2.0-nano")
     assert tr.build_local_backend(settings) is factory.return_value
+
+
+@pytest.mark.parametrize("suppress", [False, True])
+def test_isolation_uses_one_window_and_only_suppresses_speaker(
+        state, monkeypatch, tmp_path, suppress, capsys):
+    import capture_isolation as ci
+    import json
+    clip = tmp_path / "public.wav"
+    clip.touch()
+    args = ci.options(["--isolate-clip", str(clip)] + (["--no-speaker-input"] if suppress else []))
+    monkeypatch.setattr(ci.IsolationRun, "start", lambda self: None)
+    state.translation_backend_factory = lambda settings: FakeBackend("translated")
+    state.start_recording(enable_rag=False, archive_audio=True, archive_dir=str(tmp_path),
+                          translation_settings={"enabled": True}, isolation=args)
+    me, other = state.transcriber_me, state.transcriber_other
+    speaker = me.start.call_args.kwargs
+    participant = other.start.call_args.kwargs
+    assert speaker["open_input_stream"] is (not suppress)
+    assert bool(speaker["archive_path"]) is (not suppress)
+    assert participant["archive_path"] and "open_input_stream" not in participant
+    assert speaker["playback_window"] is participant["playback_window"] is state.isolation.window
+    state.translation_service._on_event(tr.EVENT_TRANSLATION_DONE, "id", 1, tr.STATUS_EVICTED)
+    state.translation_service._on_event(tr.EVENT_TRANSLATION_DONE, "id", 2, tr.STATUS_DONE)
+    for track in me, other:
+        track.capture_report.side_effect = lambda t=track: {"stopped": t.stop.called}
+    state.stop_recording()
+    output = capsys.readouterr().out.split("CAPTURE_ISOLATION ")[-1]
+    assert str(clip) not in output
+    report = json.loads(output)
+    assert report["translations_completed"] == 1
+    assert not report["playback_finished_before_stop"]
+    assert report["Speaker"]["stopped"] and report["Participant"]["stopped"]
+
+
+def test_isolation_refuses_injection_before_start(state, monkeypatch):
+    import capture_isolation as ci
+    monkeypatch.setenv("AEGIS_V52_FEED", "fixture.wav")
+    with pytest.raises(ValueError, match="lab WAV"):
+        state.start_recording(enable_rag=False, isolation=ci.options(["--isolate-clip", APP]))
+    state.transcriber_me.start.assert_not_called()
+    state.transcriber_other.start.assert_not_called()
+
+
+def test_isolation_poll_is_opt_in_and_independent_of_capture():
+    import capture_isolation as ci
+    assert ci.live_poll(ci.options([])).total_seconds() == 0.5
+    args = ["--isolate-clip", APP]
+    assert ci.live_poll(ci.options(args + ["--no-speaker-input"])).total_seconds() == 0.5
+    assert ci.live_poll(ci.options(args + ["--no-live-refresh"])) is None
+    assert not ci.options(args + ["--no-live-refresh"]).no_speaker_input
+
+
+@pytest.mark.parametrize("failure", [True, False])
+def test_headless_playback_bounds_one_player_even_on_failure(monkeypatch, failure):
+    import capture_isolation as ci
+    args = ci.options(["--isolate-clip", APP, "--translator", "T2"], headless=True)
+    assert args.translator == "T2"
+    marks = []
+    window = MagicMock()
+    window.begin.side_effect = lambda: marks.append("begin")
+    window.end.side_effect = lambda: marks.append("end")
+    run = ci.IsolationRun(args, window, True)
+    monkeypatch.setattr(run.cancel, "wait", lambda seconds: False)
+
+    def player(command, **kwargs):
+        assert command == ["/usr/bin/afplay", str(args.isolate_clip)]
+        marks.append("play")
+        if failure:
+            raise OSError
+        return MagicMock(returncode=0)
+
+    monkeypatch.setattr(ci.subprocess, "run", player)
+    run.play()
+    assert run.done.is_set() and marks == ["begin", "play", "end"]
+    assert run.exit_code == (-1 if failure else 0)

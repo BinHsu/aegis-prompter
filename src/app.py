@@ -25,6 +25,9 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 # at its own import time (V19). Everything heavy hangs off `global_state`, which is imported
 # inside functions that run only once a storage root exists (V20, R48).
 import bootstrap
+import capture_isolation
+
+isolation = capture_isolation.options(sys.argv[1:])
 
 # Stdlib-only, in the same class as `bootstrap`: it holds the advisor labels and the retrieval
 # threshold the pre-flight and running views render, and it imports no retrieval or ASR
@@ -261,30 +264,28 @@ st.markdown("""
 <style>
     .reportview-container { background: #0e1117; }
     .transcript-box {
-        background-color: #1e2130; border-radius: 10px; padding: 20px;
-        height: 550px; overflow-y: auto; color: #e0e0e0; font-family: 'Inter', sans-serif;
-        border: 1px solid #30363d; line-height: 1.6;
+        background: #121b29; color: #f6f9ff; border: 1px solid #354255;
+        border-radius: 12px; padding: clamp(16px, 2vw, 28px);
+        line-height: 1.4; overflow-wrap: anywhere;
     }
-    /* One block per turn. Newlines cannot do this: the box is rendered as HTML, where a
-       newline collapses to a space and every turn runs into the next one. */
-    .turn { margin-bottom: 0.7em; }
-    .turn-role { font-weight: 600; font-size: 0.8em; letter-spacing: 0.04em;
-                 text-transform: uppercase; display: block; opacity: 0.75; }
-    /* The operator's own track is tinted, so "who said this" survives a glance from a podium --
-       reading role labels is not something someone mid-sentence has attention for (R9). */
-    .turn-me .turn-role { color: #58a6ff; }
-    .turn-them .turn-role { color: #f0883e; }
-    /* The optional translation line (`docs/decisions/0017`). Its own class, deliberately not one of
-       the three advisor kinds (R42), and visibly secondary to the source text above it. */
-    .turn-translation { display: block; margin-top: 0.25em; padding-left: 0.8em;
-                        border-left: 3px solid #6e7681; opacity: 0.92; }
-    .turn-translation-label { display: block; font-size: 0.7em; letter-spacing: 0.04em;
-                              text-transform: uppercase; opacity: 0.7; }
-    .turn-chip { display: block; margin-top: 0.2em; font-size: 0.75em; opacity: 0.65;
-                 font-style: italic; }
+    .turn { font-size: clamp(1.25rem, 2.1vw, 2rem); font-weight: 500; }
+    .turn:not(:last-child) {
+        font-size: clamp(1rem, 1.4vw, 1.25rem); font-weight: 400; color: #becadb;
+        border-bottom: 1px solid #354255; margin-bottom: 1rem; padding-bottom: 1rem;
+    }
+    .turn-role, .turn-translation-label {
+        display: block; margin-bottom: 0.25rem; font-size: 0.8rem;
+        font-weight: 600; letter-spacing: 0.045em; text-transform: uppercase;
+    }
+    .turn-me .turn-role { color: #80c5ff; }
+    .turn-them .turn-role { color: #ffb675; }
+    .turn-translation { display: block; margin-top: 0.45rem; font-size: 0.92em;
+                        color: #c1e7e1; font-weight: 400; }
+    .turn-translation-label { color: #94bdbb; }
+    .turn-chip { display: block; margin-top: 0.35rem; font-size: 0.95rem; color: #becadb; }
     .advisor-box {
         background-color: #0d1117; border-radius: 10px; padding: 20px;
-        height: 550px; overflow-y: auto; border: 2px solid #238636; position: relative;
+        max-height: 38vh; overflow-y: auto; color: #e0e0e0; border: 2px solid #238636; position: relative;
     }
     /* Three kinds of advisor output, three appearances (R42). A reader glancing at this
        mid-sentence must not have to work out which one they are looking at, so the difference
@@ -1038,7 +1039,7 @@ def _advisor_status_html(status):
     return f'<div class="advisor-status">{" &nbsp;·&nbsp; ".join(parts)}</div>'
 
 
-def _transcript_html(state, max_lines=5):
+def _transcript_html(state, max_lines=2):
     """The transcript as HTML: one block per turn, escaped.
 
     Two defects this replaces, both from rendering `"\n".join(...)` inside an HTML div.
@@ -1235,6 +1236,10 @@ def render_preflight():
     st.subheader("Recording")
     archive_on = (settings.get("ARCHIVE_AUDIO") or "").strip().lower() == "true"
     archive_dir = bootstrap.resolve_archive_dir(settings)
+    if isolation:
+        st.warning("Isolation playback starts five seconds after capture. "
+                   f"Speaker input suppressed: {isolation.no_speaker_input}. "
+                   f"Live refresh disabled: {isolation.no_live_refresh}.")
     retain = st.checkbox("Retain dual-track audio for this and future sessions", value=archive_on,
                          key="pf_retain")
     st.caption("Sticky: whatever this reads when Start is pressed becomes this machine's "
@@ -1432,6 +1437,7 @@ def render_preflight():
                         archive_audio=retain,
                         archive_dir=archive_dir,
                         translation_settings=translation_arming,
+                        **({"isolation": isolation} if isolation else {}),
                     )
                     # Fresh every meeting: what was just committed is not carried to the next one.
                     _reset_translation_controls()
@@ -1495,10 +1501,11 @@ if not running:
 # with Pre-flight's full-script poll, which showed duplicate controls (e.g. two Start capture).
 g_state = engine()
 
+st.set_page_config(layout="wide")
 st.title(f"🕵️‍♂️ Staff Officer ({'Staff Mode' if current_role == 'staff' else 'Speaker Mode'})")
 
 # Three sessions is the intended hearing; 0.5s holds while fragment work stays cheap (V52 / 7.3).
-_running_poll = timedelta(seconds=0.5)
+_running_poll = capture_isolation.live_poll(isolation)
 
 
 @st.fragment(run_every=_running_poll)
@@ -1515,6 +1522,35 @@ def _running_live_panes():
         st.caption(f"🎧 {state.other_name}")
         st.progress(min(rms_other * 15, 1.0))
 
+    for label, track in (("Speaker", state.transcriber_me),
+                         ("Participant", state.transcriber_other)):
+        if label == "Speaker" and isolation and isolation.no_speaker_input:
+            continue
+        if track is None or not track.stream_opened:
+            st.warning(f"{label} input is unavailable. This track is silent.")
+            continue
+        clock = track.capture_clock
+        if clock.transport_failed:
+            st.error(f"{label} capture worker failed. Stop and restart capture to restore audio.")
+        else:
+            if clock.stalled():
+                st.warning(f"{label} has received no audio blocks for at least 3 seconds.")
+            if warning := clock.warning():
+                st.warning(f"{label} — {warning}")
+        if track.audio_drops:
+            st.warning(f"{label} transcription queue dropped {track.audio_drops} audio blocks.")
+
+    st.markdown(
+        f'<div class="transcript-box">{_transcript_html(state)}</div>',
+        unsafe_allow_html=True,
+    )
+    cards = _advisor_html(state.buffer.get_advice_slots())
+    status = state.advisor.status() if state.advisor is not None else None
+    st.markdown(
+        f'<div class="advisor-box">{cards}{_advisor_status_html(status)}</div>',
+        unsafe_allow_html=True,
+    )
+
     # Recording is the one thing whose absence and presence look identical from the outside, and
     # it writes to the operator's disk. It says which it is, for as long as it is doing it.
     if getattr(state, "archive_audio", False):
@@ -1525,7 +1561,8 @@ def _running_live_panes():
                        for t in (state.transcriber_me, state.transcriber_other)
                        if t is not None and getattr(t, "archive", None) is not None),
                       default=0.0)
-        line = f"🔴 Recording both tracks — {seconds / 60:.0f} min to `{state.archive_dir}`"
+        tracks = "Participant only" if isolation and isolation.no_speaker_input else "both tracks"
+        line = f"🔴 Recording {tracks} — {seconds / 60:.0f} min to `{state.archive_dir}`"
         (st.warning if dropped else st.caption)(
             line + (f" · ⚠️ {dropped} blocks dropped" if dropped else "")
         )
@@ -1548,22 +1585,9 @@ def _running_live_panes():
     if getattr(state, "translation_notice", ""):
         st.warning(state.translation_notice)
 
-    col_left, col_right = st.columns([1, 2])
-    with col_left:
-        active_asr = getattr(getattr(state, "transcriber_me", None), "model_path", None)
-        if active_asr:
-            st.text(model_search.disclosure(active_asr))
-        st.markdown(
-            f'<div class="transcript-box">{_transcript_html(state, max_lines=5)}</div>',
-            unsafe_allow_html=True,
-        )
-    with col_right:
-        cards = _advisor_html(state.buffer.get_advice_slots())
-        status = state.advisor.status() if state.advisor is not None else None
-        st.markdown(
-            f'<div class="advisor-box">{cards}{_advisor_status_html(status)}</div>',
-            unsafe_allow_html=True,
-        )
+    active_asr = getattr(getattr(state, "transcriber_me", None), "model_path", None)
+    if active_asr:
+        st.text(model_search.disclosure(active_asr))
 
 
 _running_live_panes()

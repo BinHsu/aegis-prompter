@@ -76,6 +76,7 @@ class TrackWriter:
         self._thread = None
         self._wav = None
 
+        self.drained = False
         self.frames_written = 0
         self.dropped_blocks = 0
         self.started_at = None      # wall clock of the first frame accepted, not of `open()`
@@ -123,9 +124,6 @@ class TrackWriter:
             # Counted and logged, never silent. The count reaches the session record so an
             # operator reading it later knows the file is not the whole hearing.
             self.dropped_blocks += 1
-            if self.dropped_blocks == 1 or self.dropped_blocks % 100 == 0:
-                logger.warning("⚠️ [Archive] %s writer is behind; %d blocks dropped so far",
-                               self.label, self.dropped_blocks)
 
     def close(self, timeout=10.0):
         """Drain, join, and close the file so the header carries its final length.
@@ -135,12 +133,19 @@ class TrackWriter:
         """
         if self._wav is None:
             return
-        self._queue.put(None)          # sentinel; blocking put, because this is not the callback
+        # A write error can leave a full queue with no consumer for the sentinel.
         if self._thread is not None and self._thread.is_alive():
+            try:
+                self._queue.put(None, timeout=timeout)
+            except queue.Full:
+                self.error = self.error or "writer queue did not drain"
             self._thread.join(timeout=timeout)
             if self._thread.is_alive():
+                self.error = self.error or "writer did not drain"
                 logger.warning("⚠️ [Archive] %s writer did not drain within %.0fs; closing anyway",
                                self.label, timeout)
+        if self.dropped_blocks:
+            logger.warning("[Archive] %s dropped %d blocks", self.label, self.dropped_blocks)
         try:
             self._wav.close()
         except Exception as exc:
@@ -153,9 +158,15 @@ class TrackWriter:
     # --- the writer thread ---
 
     def _writer_loop(self):
+        reported = 0
         while True:
             block = self._queue.get()
+            if self.dropped_blocks and (not reported or self.dropped_blocks >= reported + 100):
+                reported = self.dropped_blocks
+                logger.warning("[Archive] %s writer is behind, %d blocks dropped so far",
+                               self.label, reported)
             if block is None:
+                self.drained = True
                 return
             if self.started_at is None:
                 # The instant the first frame reached disk, not the instant the file was made.
@@ -175,6 +186,23 @@ class TrackWriter:
     @property
     def duration_s(self):
         return self.frames_written / float(self.sample_rate) if self.sample_rate else 0.0
+
+    def capture_report(self):
+        """Verify the finalized header and last frame without copying the recording."""
+        frames = None
+        if self.drained and self._wav is None:
+            try:
+                with wave.open(str(self.path), "rb") as wav:
+                    count = wav.getnframes()
+                    if count:
+                        wav.setpos(count - 1)
+                    if not count or len(wav.readframes(1)) == SAMPLE_WIDTH_BYTES * CHANNELS:
+                        frames = count
+            except (OSError, EOFError, wave.Error):
+                pass
+        return dict(drained=self.drained, dropped_blocks=self.dropped_blocks,
+                    error=bool(self.error) or frames is None,
+                    frames_written=self.frames_written, wav_frames=frames)
 
     def summary(self):
         """What the session record needs to say afterwards (R45)."""

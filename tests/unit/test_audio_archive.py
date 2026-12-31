@@ -317,3 +317,67 @@ def test_a_writer_that_cannot_open_leaves_capture_running(stub_transcriber, tmp_
         assert t.audio_queue.qsize() == 1, "transcription continues without the archive"
     finally:
         t.stop()
+
+
+@pytest.mark.parametrize("jump, missing", [(0.0, 0), (0.12, 1920)])
+def test_participant_clock_tracks_callback_entry_before_vad(
+        stub_transcriber, tmp_path, caplog, jump, missing):
+    from types import SimpleNamespace
+    from dialogue_buffer import DialogueBuffer
+
+    t = stub_transcriber("Participant")
+    path = str(tmp_path / "participant.wav")
+    t.start(open_input_stream=False, archive_path=path)
+    try:
+        for adc in (3.0, 3.03 + jump, 3.06 + jump):
+            t._audio_callback(np.zeros((BLOCK, 1), dtype=np.float32), BLOCK,
+                              SimpleNamespace(inputBufferAdcTime=adc), None)
+    finally:
+        t.stop()
+
+    assert _read(path)["frames"] == BLOCK * 3
+    assert t.archive.summary()["dropped_blocks"] == 0
+    assert t.capture_clock.missing_frames == missing
+    warning = t.capture_clock.warning()
+    assert bool(warning) == bool(missing)
+    assert ("Capture incomplete" in caplog.text) == bool(missing)
+    buffer = DialogueBuffer()
+    buffer.start_session("clock", history_dir=str(tmp_path))
+    buffer.finish_session({"Participant": t.archive.summary()},
+                          capture_warnings={"Participant": warning} if warning else {})
+    record = (tmp_path / "Meeting_clock.md").read_text()
+    assert ("1920 missing frames" in record) == bool(missing)
+
+
+def test_status_without_gap_is_visible_and_resets_at_start(stub_transcriber, caplog):
+    from types import SimpleNamespace
+    from sounddevice import CallbackFlags
+
+    t = stub_transcriber("Participant")
+    status = CallbackFlags()
+    status.input_overflow = True
+    t.start(open_input_stream=False)
+    try:
+        t._audio_callback(np.zeros((BLOCK, 1), dtype=np.float32), BLOCK,
+                          SimpleNamespace(inputBufferAdcTime=0.0), status)
+    finally:
+        t.stop()
+    assert "input overflow" in caplog.text
+    assert t.capture_clock.missing_frames == 0
+    t.start(open_input_stream=False)
+    try:
+        assert not t.capture_clock.warning()
+    finally:
+        t.stop()
+
+
+def test_adc_uses_previous_block_length_and_rebases_after_a_reset():
+    from types import SimpleNamespace
+    from transcriber import CaptureClock
+
+    clock = CaptureClock(RATE)
+    for adc, frames in [(4.0, 160), (4.01, 480), (0.0, 320), (0.02, 480)]:
+        clock.observe(frames, SimpleNamespace(inputBufferAdcTime=adc), None)
+    assert clock.missing_frames == 0
+    assert clock.backward == 1
+    assert "1 backward jumps" in clock.warning()

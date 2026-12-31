@@ -273,3 +273,17 @@ def test_the_prompt_says_so_when_nothing_was_kept(GlobalState, tmp_path):
     block = state.buffer.finish_session.call_args.kwargs["prompt_block"]
     assert "No audio was kept" in block
     assert "say so rather than reconstructing it" in block
+
+
+def test_stop_records_participant_loss_even_without_retention(GlobalState, tmp_path):
+    from dialogue_buffer import DialogueBuffer
+
+    state = _armed(GlobalState(), tmp_path, archive_audio=False)
+    state.buffer = DialogueBuffer()
+    state.buffer.start_session("clock", history_dir=str(tmp_path))
+    state.transcriber_me.capture_clock.warning.return_value = ""
+    state.transcriber_other.capture_clock.warning.return_value = "Capture incomplete: ADC gap."
+    state.stop_recording()
+    record = (tmp_path / "Meeting_clock.md").read_text()
+    assert "**Participant** — Capture incomplete: ADC gap." in record
+    assert "## 🎧 Audio archive" not in record

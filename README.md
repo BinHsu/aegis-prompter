@@ -54,6 +54,7 @@ We often witness two highly asymmetric, high-pressure meeting scenarios:
   A screen recording that kept the microphone and the system audio as two streams becomes two tracks, `Stream 1` and `Stream 2`, which start together because they are one file. Name them with `--labels "Me,Them"`. One mixed stream is still one track.
 
   A phrase the recogniser repeats until the segment ends is folded, and the turn is kept, marked 〔重複已摺疊〕. Ordinary repetition such as 對對對, 好的好的好的 or "no, no, no, no", and numbers such as `1.1.1` or `888`, are left as said: a single word folds only at six repeats, a phrase at four.
+* **Live captions** show the current turn in large type across the page and one previous turn above it. Check the track warnings above the captions for missing audio or dropped blocks. After three seconds without blocks, the meter drops to zero and a warning appears until blocks resume. Silent blocks count as input. If a capture worker fails, stop and restart capture.
 * **Optional bilingual subtitles — a second line under the transcript, never instead of it**:
   A per-meeting switch on the pre-flight panel, **off every meeting** and never written to `.env`. When it is on, each `Participant` turn (and `Speaker (You)` too, if you also tick that) can get a machine-translated line under the verbatim one, labelled *Machine translation — unverified*. The transcript `Meeting_<id>.md`, the logs and the post-meeting prompt never contain a translation. When translation actually runs, `history/Meeting_<id>.bilingual.md` keeps the derived copy (every turn, with a status when there is no translation) and Reset does not delete it. A translator supporting mixed English and Mandarin receives a whole code-switched sentence in one call. Short turns, unsupported language codes, scriptless text and mixed turns without that capability show *Not translated — language uncertain*. Choose Traditional Chinese, Simplified Chinese or English when a translator is installed.
   Use [local setup](docs/local-pair-setup.md) to install a [reviewed translator](docs/translation-ai-bom.md). Choose Apple Translation for quick setup or a GGUF translator for a glossary. Set `AEGIS_VERIFY_SHA256=true` at launch to rehash installed models on load. The default checks filenames, sizes and modification times. Capture and transcription work independently. Translation is local only, with no external endpoint or key. Because the line appears on the running view, LAN devices on plain HTTP see it unencrypted too (**R43**). Design: [`docs/design/bilingual-subtitles-v1.md`](docs/design/bilingual-subtitles-v1.md); decision: [`docs/decisions/0017`](docs/decisions/0017-optional-bilingual-subtitles.md).
@@ -188,9 +189,14 @@ aegis-prompter/
 
    There is no picker for the other track. System audio is captured whole, by design — there is no "meeting app" to select.
 
+   Start opens one local capture process per active input so the 0.5 s live view can refresh while audio arrives. Stop drains buffered audio before closing the WAVs. The retention setting still controls whether WAVs are written.
+
+   For the optional 16 GB M4 callback and WAV comparison, follow the [capture isolation runbook](docs/capture-isolation.md).
+
    **🎙️ Usage Scenario (How to deploy in battle):**
    * **The Boss/Speaker**: Connects to the `Network URL` via their iPad or mobile phone on the same Wi-Fi, enters the **4-digit PIN** provided by the terminal to authenticate, selects `Speaker Mode`, and confidently takes it to the podium.
    * **The Staff Officer**: Operates the main MacBook off-stage. They select `Staff Mode` to monitor the live transcript and push manual tactical cues to the Boss's screen.
+   * **Capture warnings** in the session record flag ADC clock discontinuities, unavailable timestamps or PortAudio status flags, even with retention off. A WAV with zero writer drops may still be incomplete. The estimated missing duration covers forward jumps between callbacks only. See the [three-mode capture check](docs/capture-clock.md).
    * **Afterwards**: `Archive Mode` opens past sessions — where each transcript is, the prompt at the end of it, the retained audio, and the re-listen button. It **loads no models at all**, so it opens just as fast days later on a cold start, and it is closed while a capture is running because re-listening must not compete with a hearing for the accelerator.
 
 ---

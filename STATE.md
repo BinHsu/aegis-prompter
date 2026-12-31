@@ -9,6 +9,18 @@ are fixed. Anything that does *not* become obsolete by doing work belongs in
 
 ---
 
+## Participant capture investigation (#10)
+
+The operator's [refresh-on playback check](https://github.com/BinHsu/aegis-prompter/issues/10#issuecomment-8090502022)
+passed on a 16 GB M4 at `f7a0829`. With both inputs, Whisper and T2,
+the 210 s clip yielded 17 translations per run. Participant delivery was
+0.009068 s short in visible Chrome and 0.014055 s ahead in headless Chrome.
+Both tracks had zero ADC gaps and zero queue, writer or transport drops.
+
+**Next** — rerun the [same check](docs/capture-isolation.md) with the new wide captions and require a
+Participant deficit below 1 s. A real call, longer meetings and translation
+quality remain unverified.
+
 ## Local subtitles and speech models — 2026-12-25
 
 All [24 replay rows](docs/pair-results.md) are complete (**V117**). The
