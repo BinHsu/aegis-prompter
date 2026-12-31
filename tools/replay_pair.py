@@ -322,7 +322,8 @@ def replay(args, wavs, sink, stack, translator, speech_dir=None):
         with patch.object(asr, "resolve_backend", return_value=(args.speech, decode)):
             track = asr.Transcriber(None, tr.ROLE_PARTICIPANT, data, model_path=args.speech,
                                     gate=(True, voice_gate.DEFAULT_MODEL_ID, .25),
-                                    provisional=getattr(args, "provisional", False))
+                                    provisional=getattr(args, "provisional", False),
+                                    early_preview=getattr(args, "early_preview", False))
         track.audio_queue, track.inference_queue = data.frames, data.segments
         tracks.append(track)
 
@@ -474,7 +475,7 @@ def run(args):
                 chip=chip, ram_bytes=ram, pressure_before=before, pressure_after=after,
                 mode="paced" if args.paced else "stress" if args.accelerated else "realtime",
                 accelerated=args.accelerated, paced=args.paced, provisional=args.provisional,
-                duration_s=seconds, replay_s=elapsed, load=load_s,
+                early_preview=args.early_preview, duration_s=seconds, replay_s=elapsed, load=load_s,
                 **metrics, **summarize(tracks, seconds, not args.wav))
 
 
@@ -489,10 +490,14 @@ if __name__ == "__main__":
     parser.add_argument("--seconds", type=float, default=600)
     parser.add_argument("--provisional", action="store_true",
                         help="Measure provisional source captions during real-time replay")
+    parser.add_argument("--early-preview", action="store_true",
+                        help="With --provisional, try an extra pass at 300 ms of speech")
     speed = parser.add_mutually_exclusive_group()
     speed.add_argument("--paced", action="store_true", help="Skip idle gaps between segment dispatches")
     speed.add_argument("--accelerated", action="store_true", help="Queue stress only, not live latency")
     args = parser.parse_args()
+    if args.early_preview and not args.provisional:
+        parser.error("--early-preview requires --provisional")
     if args.provisional and (args.accelerated or args.paced):
         parser.error("Provisional timings require real-time replay")
     os.environ.update(HF_HOME=str(HOME), HF_HUB_OFFLINE="1", HF_HUB_DISABLE_TELEMETRY="1",
