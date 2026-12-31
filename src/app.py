@@ -270,8 +270,10 @@ st.markdown("""
         line-height: 1.4; overflow-wrap: anywhere;
     }
     .turn { font-size: clamp(1.25rem, 2.1vw, 2rem); font-weight: 500; }
-    .turn:not(:last-child) {
+    .turn:has(+ .turn:not(.provisional)), .turn.provisional {
         font-size: clamp(1rem, 1.4vw, 1.25rem); font-weight: 400; color: #becadb;
+    }
+    .turn:not(:last-child) {
         border-bottom: 1px solid #354255; margin-bottom: 1rem; padding-bottom: 1rem;
     }
     .turn.provisional { font-weight: 400; color: #b3c4d9; font-style: italic; }
@@ -1057,7 +1059,11 @@ def _transcript_html(state, max_lines=2):
     """
     entries = state.buffer.live_captions()
     if max_lines:
-        entries = entries[-max_lines:]
+        # live_captions appends drafts after the finals. Only finals use the limit.
+        end = len(entries)
+        while end and entries[end - 1].get("provisional"):
+            end -= 1
+        entries = entries[max(0, end - max_lines):]
     if not entries:
         return "Awaiting stream..."
     blocks = []

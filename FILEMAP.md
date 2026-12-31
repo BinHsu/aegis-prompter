@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1624 lines
+### `src/app.py` — 1630 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L47)
@@ -53,24 +53,24 @@ Advisor backends: retrieval, generation, and the routing between them.
 - `end_capture()` (L163)
 - `engine()` (L174)
 - `get_global_access_code()` (L182)
-- `choose_folder()` (L328)
-- `points_off_machine()` (L347)
-- `render_model_availability()` (L357)
-- `render_configure()` (L401)
-- `render_archive()` (L579)
-- `render_readiness()` (L789)
-- `_input_device_names()` (L831)
-- `_default_input_name()` (L847)
-- `_render_microphone_picker()` (L856)
-- `_advisor_html()` (L971)
-- `_advisor_status_html()` (L1007)
-- `_transcript_html()` (L1044)
-- `_translation_html()` (L1094)
-- `render_last_session()` (L1110)
-- `_reset_translation_controls()` (L1148)
-- `_render_translation_controls()` (L1154)
-- `render_preflight()` (L1224)
-- `_running_live_panes()` (L1519)
+- `choose_folder()` (L330)
+- `points_off_machine()` (L349)
+- `render_model_availability()` (L359)
+- `render_configure()` (L403)
+- `render_archive()` (L581)
+- `render_readiness()` (L791)
+- `_input_device_names()` (L833)
+- `_default_input_name()` (L849)
+- `_render_microphone_picker()` (L858)
+- `_advisor_html()` (L973)
+- `_advisor_status_html()` (L1009)
+- `_transcript_html()` (L1046)
+- `_translation_html()` (L1100)
+- `render_last_session()` (L1116)
+- `_reset_translation_controls()` (L1154)
+- `_render_translation_controls()` (L1160)
+- `render_preflight()` (L1230)
+- `_running_live_panes()` (L1525)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -559,7 +559,7 @@ Unit tests for tools/analyze_soak_contention.py (no audio, no devices, no NPU).
 - `test_a_shift_of_exactly_the_span_is_a_no_op()` (L101)
 - `test_median_ratio_withholds_itself_when_a_group_is_too_small()` (L113)
 
-### `tests/unit/test_app_screens.py` — 873 lines
+### `tests/unit/test_app_screens.py` — 884 lines
 
 Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test harness.
 
@@ -1333,7 +1333,7 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_mixed_turns_fail_closed()` (L1507)
 - `test_simplified_target_gate_instruction_and_companion()` (L1518)
 
-### `tests/unit/test_translation_wiring.py` — 1057 lines
+### `tests/unit/test_translation_wiring.py` — 1065 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 

@@ -6,6 +6,7 @@ All notable changes to this project are documented in this file.
 
 ### Added
 - Optional provisional captions show revisable words while a person speaks.
+  Drafts appear below the two latest final turns and their translations.
   Only the final line enters the transcript and translation pipeline.
   Enable `PROVISIONAL_SOURCE` in Configure or pass `--provisional` to replay.
 - [Pair replay](docs/pair-replay.md#source-text-timing-and-revisions) now

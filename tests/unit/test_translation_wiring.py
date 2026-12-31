@@ -1039,11 +1039,19 @@ def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, m
     from dialogue_buffer import DialogueBuffer
 
     asr, _ = audio_stack
-    decode = MagicMock(return_value="Only when free")
+    calls = []
+
+    def decode(audio):
+        # A plain function has no .preview attribute, so every decode is counted.
+        calls.append(len(audio))
+        return "Only when free"
+
     monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
     buf = DialogueBuffer()
     speaker, other = [asr.Transcriber(None, role, buf, gate=(True, "stub", .25),
                                       provisional=True) for role in ("Speaker", "Participant")]
+    assert calls == [16000, 16000]  # Both tracks warmed up.
+    calls.clear()
     speaker.is_running = True
     request = asr.Preview(0, np.ones(9600, dtype=np.float32))
     with asr.NPU_LOCK:
@@ -1051,7 +1059,7 @@ def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, m
     asr._FINALS[other] = 1
     speaker._decode_preview(request)
     del asr._FINALS[other]
-    assert not buf.live_captions() and decode.call_count == 2
+    assert not buf.live_captions() and not calls
     speaker._segment += 1
     speaker._decode_preview(request)
-    assert not buf.live_captions() and decode.call_count == 2
+    assert not buf.live_captions() and not calls
