@@ -969,7 +969,7 @@ Nothing in the suite may write into the operator's private directories.
 - `_snapshot()` (L25)
 - `test_no_test_writes_into_the_real_private_directories()` (L36)
 
-### `tests/unit/test_probe_capture.py` — 69 lines
+### `tests/unit/test_probe_capture.py` — 109 lines
 
 Clock comparison fixtures use independent epochs and one shared arrival window.
 
@@ -977,6 +977,7 @@ Clock comparison fixtures use independent epochs and one shared arrival window.
 - `test_missing_or_invalid_native_trace_is_inconclusive()` (L29)
 - `test_probe_loads_only_in_inference_and_excludes_warmup()` (L34)
 - `test_native_channel_normalization()` (L58)
+- `test_probe_keeps_archives_outside_checkout()` (L73)
 
 ### `tests/unit/test_queue_wait_instrumentation.py` — 210 lines
 
@@ -1721,7 +1722,7 @@ Turn V94's "both failures are reachable" into a rate, unattended.
 - `classify()` (L125)
 - `main()` (L134)
 
-### `tools/probe_capture.py` — 165 lines
+### `tools/probe_capture.py` — 168 lines
 
 Compare simultaneous HAL and PortAudio delivery during identical local playback.
 
