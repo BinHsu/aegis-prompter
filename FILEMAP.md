@@ -43,34 +43,34 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1630 lines
+### `src/app.py` — 1632 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L47)
 - `prepare_environment()` (L91)
 - `begin_capture()` (L100)
-- `clear_failure()` (L146)
-- `end_capture()` (L163)
-- `engine()` (L174)
-- `get_global_access_code()` (L182)
-- `choose_folder()` (L330)
-- `points_off_machine()` (L349)
-- `render_model_availability()` (L359)
-- `render_configure()` (L403)
-- `render_archive()` (L581)
-- `render_readiness()` (L791)
-- `_input_device_names()` (L833)
-- `_default_input_name()` (L849)
-- `_render_microphone_picker()` (L858)
-- `_advisor_html()` (L973)
-- `_advisor_status_html()` (L1009)
-- `_transcript_html()` (L1046)
-- `_translation_html()` (L1100)
-- `render_last_session()` (L1116)
-- `_reset_translation_controls()` (L1154)
-- `_render_translation_controls()` (L1160)
-- `render_preflight()` (L1230)
-- `_running_live_panes()` (L1525)
+- `clear_failure()` (L148)
+- `end_capture()` (L165)
+- `engine()` (L176)
+- `get_global_access_code()` (L184)
+- `choose_folder()` (L332)
+- `points_off_machine()` (L351)
+- `render_model_availability()` (L361)
+- `render_configure()` (L405)
+- `render_archive()` (L583)
+- `render_readiness()` (L793)
+- `_input_device_names()` (L835)
+- `_default_input_name()` (L851)
+- `_render_microphone_picker()` (L860)
+- `_advisor_html()` (L975)
+- `_advisor_status_html()` (L1011)
+- `_transcript_html()` (L1048)
+- `_translation_html()` (L1102)
+- `render_last_session()` (L1118)
+- `_reset_translation_controls()` (L1156)
+- `_render_translation_controls()` (L1162)
+- `render_preflight()` (L1232)
+- `_running_live_panes()` (L1527)
 
 ### `src/asr_eval.py` — 143 lines
 
@@ -105,51 +105,53 @@ Input-device enumeration. Nothing here loads a model or opens a stream.
 - `default_input_name()` (L43)
 - `resolve_input_device()` (L55)
 
-### `src/bootstrap.py` — 852 lines
+### `src/bootstrap.py` — 871 lines
 
 Configuration, path derivation and startup readiness.
 
 - `class Field` (L45)
-- `read_settings()` (L172)
-- `_quote()` (L192)
-- `render_env()` (L202)
-- `write_settings()` (L228)
-- `delete_settings()` (L263)
-- `normalize_root()` (L279)
-- `derive_paths()` (L293)
-- `resolve_archive_dir()` (L307)
-- `is_configured()` (L315)
-- `missing_required()` (L320)
-- `format_bytes()` (L327)
-- `_tree_stats()` (L336)
-- `inspect_root()` (L364)
-- `_is_writable()` (L380)
-- `provisional_enabled()` (L402)
-- `fingerprint()` (L407)
-- `enforce_offline()` (L425)
-- `apply_environment()` (L459)
-- `applied_fingerprint()` (L484)
-- `needs_restart()` (L489)
-- `begin_boot()` (L522)
-- `invalidate_boot()` (L530)
-- `current_boot_id()` (L542)
-- `get_readiness()` (L547)
-- `set_readiness()` (L552)
-- `is_ready()` (L562)
-- `progress_snapshot()` (L566)
-- `_record_progress()` (L572)
-- `resolved_model()` (L584)
-- `required_repos()` (L589)
-- `essential_repos()` (L599)
-- `weights_present()` (L626)
-- `repo_cache_dir()` (L646)
-- `expected_repo_bytes()` (L659)
-- `_watch_repo_bytes()` (L686)
-- `_fetch_missing()` (L711)
-- `download_models()` (L733)
-- `index_status()` (L805)
-- `_host_only()` (L828)
-- `is_local_host()` (L839)
+- `read_settings()` (L178)
+- `_quote()` (L198)
+- `render_env()` (L208)
+- `write_settings()` (L234)
+- `delete_settings()` (L269)
+- `normalize_root()` (L285)
+- `derive_paths()` (L299)
+- `resolve_archive_dir()` (L313)
+- `is_configured()` (L321)
+- `missing_required()` (L326)
+- `format_bytes()` (L333)
+- `_tree_stats()` (L342)
+- `inspect_root()` (L370)
+- `_is_writable()` (L386)
+- `provisional_enabled()` (L408)
+- `early_preview_enabled()` (L413)
+- `preview_agreement_enabled()` (L419)
+- `fingerprint()` (L425)
+- `enforce_offline()` (L444)
+- `apply_environment()` (L478)
+- `applied_fingerprint()` (L503)
+- `needs_restart()` (L508)
+- `begin_boot()` (L541)
+- `invalidate_boot()` (L549)
+- `current_boot_id()` (L561)
+- `get_readiness()` (L566)
+- `set_readiness()` (L571)
+- `is_ready()` (L581)
+- `progress_snapshot()` (L585)
+- `_record_progress()` (L591)
+- `resolved_model()` (L603)
+- `required_repos()` (L608)
+- `essential_repos()` (L618)
+- `weights_present()` (L645)
+- `repo_cache_dir()` (L665)
+- `expected_repo_bytes()` (L678)
+- `_watch_repo_bytes()` (L705)
+- `_fetch_missing()` (L730)
+- `download_models()` (L752)
+- `index_status()` (L824)
+- `_host_only()` (L847)
+- `is_local_host()` (L858)
 
 ### `src/build_index.py` — 115 lines
 
@@ -213,7 +215,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
 - `propose_titles()` (L366)
 - `render_table()` (L395)
 
-### `src/global_state.py` — 682 lines
+### `src/global_state.py` — 685 lines
 
 - `class GlobalState` (L41)
   - `_init_once()`
@@ -231,7 +233,7 @@ Voice separation: which lines share a speaker, and a proposal for who they are.
   - `_atexit_stop()`
   - `_publish_advice()`
   - `_local_rag_worker_loop()`
-- `get_global_state()` (L681)
+- `get_global_state()` (L684)
 
 ### `src/knowledge_store.py` — 207 lines
 
@@ -357,23 +359,24 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 873 lines
+### `src/transcriber.py` — 913 lines
 
-- `class Preview` (L34)
-- `class ASRBackend` (L39)
-- `_local_model()` (L46)
-- `normalize_language()` (L59)
-- `resolve_backend()` (L81)
-- `release_models()` (L138)
-- `class PlaybackWindow` (L195)
+- `agreed_prefix()` (L43)
+- `class Preview` (L53)
+- `class ASRBackend` (L58)
+- `_local_model()` (L65)
+- `normalize_language()` (L78)
+- `resolve_backend()` (L100)
+- `release_models()` (L157)
+- `class PlaybackWindow` (L214)
   - `begin()`
   - `end()`
   - `contains()`
-- `class CaptureClock` (L212)
+- `class CaptureClock` (L231)
   - `observe()`
   - `totals()`
   - `warning()`
-- `class Transcriber` (L277)
+- `class Transcriber` (L296)
   - `find_device_index()`
   - `warm_model()`
   - `_capture_loss()`
@@ -668,7 +671,7 @@ Benchmark guards that require no model downloads or hardware.
 - `test_conversion_pinned_offline()` (L26)
 - `test_bad_cached_audio_rejected_before_decode()` (L41)
 
-### `tests/unit/test_bootstrap.py` — 510 lines
+### `tests/unit/test_bootstrap.py` — 532 lines
 
 Unit tests for the configuration bootstrap.
 
@@ -694,21 +697,23 @@ Unit tests for the configuration bootstrap.
 - `test_inspect_root_of_a_nonexistent_path_reports_empty_and_writable()` (L240)
 - `test_changing_a_baked_in_setting_requires_a_restart()` (L248)
 - `test_provisional_source_requires_explicit_opt_in_and_restart()` (L270)
-- `test_a_revoked_boot_cannot_overwrite_restart_required()` (L279)
-- `test_asr_model_warning_names_a_restart_not_a_live_rewarm()` (L297)
-- `test_expected_repo_bytes_passes_a_timeout_and_returns_zero_on_failure()` (L305)
-- `test_watch_repo_bytes_reports_growth_not_preexisting_cache()` (L321)
-- `test_offline_is_entered_after_configuration_not_at_boot()` (L353)
-- `test_required_repos_falls_back_to_the_documented_defaults()` (L370)
-- `test_default_model_names_are_fully_qualified_repository_ids()` (L381)
-- `test_the_download_filter_excludes_formats_this_runtime_cannot_load()` (L392)
-- `test_only_the_asr_model_can_block_startup()` (L405)
-- `test_is_local_host()` (L435)
-- `test_is_local_host_treats_an_unusable_value_as_remote()` (L439)
-- `test_enforce_offline_patches_the_loaded_library_not_only_the_environment()` (L450)
-- `test_enforce_offline_is_safe_when_the_library_was_never_loaded()` (L479)
-- `test_every_settings_field_appears_in_the_env_template()` (L489)
-- `test_the_template_does_not_claim_a_count_that_can_drift()` (L505)
+- `test_early_preview_requires_captions_and_explicit_opt_in()` (L279)
+- `test_preview_agreement_requires_captions_and_explicit_opt_in()` (L290)
+- `test_a_revoked_boot_cannot_overwrite_restart_required()` (L301)
+- `test_asr_model_warning_names_a_restart_not_a_live_rewarm()` (L319)
+- `test_expected_repo_bytes_passes_a_timeout_and_returns_zero_on_failure()` (L327)
+- `test_watch_repo_bytes_reports_growth_not_preexisting_cache()` (L343)
+- `test_offline_is_entered_after_configuration_not_at_boot()` (L375)
+- `test_required_repos_falls_back_to_the_documented_defaults()` (L392)
+- `test_default_model_names_are_fully_qualified_repository_ids()` (L403)
+- `test_the_download_filter_excludes_formats_this_runtime_cannot_load()` (L414)
+- `test_only_the_asr_model_can_block_startup()` (L427)
+- `test_is_local_host()` (L457)
+- `test_is_local_host_treats_an_unusable_value_as_remote()` (L461)
+- `test_enforce_offline_patches_the_loaded_library_not_only_the_environment()` (L472)
+- `test_enforce_offline_is_safe_when_the_library_was_never_loaded()` (L501)
+- `test_every_settings_field_appears_in_the_env_template()` (L511)
+- `test_the_template_does_not_claim_a_count_that_can_drift()` (L527)
 
 ### `tests/unit/test_buffer.py` — 402 lines
 
@@ -1111,7 +1116,7 @@ Loops the recogniser got stuck on, folded after re-listen. The turn is not this 
 - `test_a_syllable_tiling_folds_at_five_repeats_and_not_four()` (L91)
 - `test_whisper_decode_options_pass_the_repetition_gates()` (L96)
 
-### `tests/unit/test_replay_pair.py` — 311 lines
+### `tests/unit/test_replay_pair.py` — 368 lines
 
 Pair replay tests over synthetic frames and stub engines. No native models or devices.
 
@@ -1127,8 +1132,10 @@ Pair replay tests over synthetic frames and stub engines. No native models or de
 - `test_span_includes_short_pauses_and_resets_after_rejection_and_cap()` (L181)
 - `test_source_metrics_include_revisions_and_exclude_text()` (L205)
 - `test_changed_counts_deletions_and_replacements_but_not_insertions()` (L232)
-- `test_replay_keeps_preview_times_on_their_own_segment()` (L239)
-- `test_only_whisper_previews_are_greedy()` (L283)
+- `test_agreement_compares_complete_words()` (L239)
+- `test_agreement_retracts_and_resets_without_losing_edits()` (L249)
+- `test_replay_keeps_preview_times_on_their_own_segment()` (L292)
+- `test_only_whisper_previews_are_greedy()` (L340)
 
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
@@ -1333,7 +1340,7 @@ Optional bilingual subtitles, phase 1 core (`docs/decisions/0017`, `docs/design/
 - `test_mixed_turns_fail_closed()` (L1507)
 - `test_simplified_target_gate_instruction_and_companion()` (L1518)
 
-### `tests/unit/test_translation_wiring.py` — 1065 lines
+### `tests/unit/test_translation_wiring.py` — 1102 lines
 
 Where the translation track meets the rest of the product: the transcriber, `GlobalState`, the
 
@@ -1401,8 +1408,9 @@ Where the translation track meets the rest of the product: the transcriber, `Glo
 - `test_isolation_poll_is_opt_in_and_independent_of_capture()` (L914)
 - `test_headless_playback_bounds_one_player_even_on_failure()` (L924)
 - `test_only_final_source_reaches_the_record_advisor_prompt_and_copy()` (L948)
-- `test_preview_obeys_gate_and_opt_in()` (L1005)
-- `test_busy_decoder_and_other_tracks_pending_final_skip_preview()` (L1038)
+- `test_preview_obeys_gate_and_opt_in()` (L1006)
+- `test_first_preview_keeps_regular_gate_checks()` (L1040)
+- `test_busy_decoder_and_other_tracks_pending_final_skip_preview()` (L1065)
 
 ### `tests/unit/test_voice_gate.py` — 251 lines
 
@@ -1802,7 +1810,7 @@ Re-listen to any audio or video file, not only a session this application retain
 - `parse_args()` (L176)
 - `main()` (L202)
 
-### `tools/replay_pair.py` — 505 lines
+### `tools/replay_pair.py` — 517 lines
 
 Replay a public WAV through one offline speech and subtitle pair on macOS.
 
@@ -1819,25 +1827,25 @@ Replay a public WAV through one offline speech and subtitle pair on macOS.
 - `class Track` (L148)
   - `set_provisional()`
   - `add_entry()`
-- `class Backend` (L169)
+- `class Backend` (L170)
   - `translate()`
   - `close()`
-- `class Boundary` (L183)
+- `class Boundary` (L184)
   - `closes()`
-- `class Pacer` (L200)
+- `class Pacer` (L201)
   - `dispatch()`
-- `busy()` (L215)
-- `feed()` (L225)
-- `make_decoder()` (L271)
-- `installed_pair()` (L287)
-- `replay()` (L305)
-- `cer()` (L340)
-- `words()` (L366)
-- `changed()` (L373)
-- `revision_counts()` (L388)
-- `source_metrics()` (L403)
-- `summarize()` (L420)
-- `run()` (L447)
+- `busy()` (L216)
+- `feed()` (L226)
+- `make_decoder()` (L272)
+- `installed_pair()` (L288)
+- `replay()` (L306)
+- `cer()` (L343)
+- `words()` (L369)
+- `changed()` (L376)
+- `revision_counts()` (L391)
+- `source_metrics()` (L406)
+- `summarize()` (L423)
+- `run()` (L450)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 

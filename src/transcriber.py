@@ -2,6 +2,7 @@ import webrtcvad
 import numpy as np
 import sounddevice as sd
 import queue
+import re
 import threading
 import datetime
 import logging
@@ -28,7 +29,25 @@ NPU_LOCK = threading.Lock()
 # queue, including the gap between a worker taking the item and acquiring Metal.
 _PRIORITY = threading.Lock()
 _FINALS = WeakKeyDictionary()
+EARLY_PREVIEW_FRAMES = 10  # 300 ms, the shortest segment eligible for a final.
 PREVIEW_FRAMES = 20  # 600 ms of voiced frames, excluding pauses.
+
+
+# Match Han characters individually. Keep contractions and hyphenated words
+# whole so a pass ending in "can" cannot confirm the start of "can't".
+_HAN = r"\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af"
+_WORD = rf"[^\W_{_HAN}]+"
+_PREVIEW_WORD = re.compile(rf"[{_HAN}]|{_WORD}(?:['\u2019-]{_WORD})*")
+
+
+def agreed_prefix(previous, current):
+    """Return complete matching words, preserving the latest spelling and spacing."""
+    end = 0
+    for old, new in zip(_PREVIEW_WORD.finditer(previous), _PREVIEW_WORD.finditer(current)):
+        if old.group().casefold() != new.group().casefold():
+            break
+        end = new.end()
+    return current[:end].strip()
 
 
 class Preview(NamedTuple):
@@ -302,13 +321,17 @@ class Transcriber:
 
     def __init__(self, device_idx, role, buffer_instance,
                  model_path="mlx-community/whisper-large-v3-turbo",
-                 device_name=None, gate=None, provisional=False):
+                 device_name=None, gate=None, provisional=False,
+                 early_preview=False, preview_agreement=False):
         # `gate` is `(enabled, model_id, min_speech_s)` from `voice_gate.settings_from`, or `None`
         # for the behaviour every version before 2026-08-18 had: transcribe every segment. Passed
         # in rather than read here, because `Transcriber` reads no configuration -- `.env` is the
         # app's (R32) and a capture object that consulted it would be a second reader.
         self._gate_enabled, self._gate_model, self._gate_min_speech = gate or (False, "", None)
         self.provisional = provisional and self._gate_enabled
+        self.early_preview = early_preview
+        self.preview_agreement = preview_agreement
+        self._previous_preview = ""
         self._segment = 0
         self._visible_segment = None
         self._preview_lock = threading.Lock()
@@ -447,14 +470,25 @@ class Transcriber:
         finally:
             NPU_LOCK.release()
         with self._preview_lock:
-            if self.is_running and request.segment == self._segment and is_acceptable(text):
-                self.buffer.set_provisional(self.role, text)
-                self._visible_segment = request.segment
+            if not self.is_running or request.segment != self._segment:
+                return
+            if self.preview_agreement:
+                candidate = text if is_acceptable(text) else ""
+                text = agreed_prefix(self._previous_preview, candidate)
+                self._previous_preview = candidate
+                if not text and self._visible_segment != request.segment:
+                    return
+            elif not is_acceptable(text):
+                return
+            self.buffer.set_provisional(self.role, text)
+            self._visible_segment = request.segment
 
     def _clear_preview(self, segment=None):
         with self._preview_lock:
             if segment is None or self._visible_segment == segment:
-                self.buffer.set_provisional(self.role, "")
+                # None discards this segment; "" retracts a displayed prefix mid-turn.
+                self.buffer.set_provisional(self.role, None)
+                self._previous_preview = ""
                 self._visible_segment = None
 
     def _processing_thread(self):
@@ -509,6 +543,7 @@ class Transcriber:
                         with self._preview_lock:
                             closed = self._segment
                             self._segment += 1
+                            self._previous_preview = ""
 
                     # Pack 16-bit frames and convert to float32 for Whisper
                     audio_data = np.concatenate(speech_buffer)
@@ -549,7 +584,10 @@ class Transcriber:
                         with _PRIORITY:
                             _FINALS[self] = _FINALS.get(self, 0) + 1
                     self.inference_queue.put((audio_float32, time.monotonic()))
-                elif self.provisional and is_speech and len(speech_buffer) % PREVIEW_FRAMES == 0:
+                elif self.provisional and is_speech and (
+                        len(speech_buffer) % PREVIEW_FRAMES == 0
+                        or (self.early_preview and len(speech_buffer) == EARLY_PREVIEW_FRAMES)):
+                    # Keep the regular cadence even if the first short pass is skipped.
                     try:
                         self._offer_preview(speech_buffer)
                     except Exception:
@@ -573,6 +611,8 @@ class Transcriber:
                     try:
                         self._decode_preview(item)
                     except Exception:
+                        with self._preview_lock:
+                            self._previous_preview = ""
                         # Never delay the final or log unfinished words on a preview error.
                         logger.warning("[%s] Provisional decode failed", self.role)
                     continue

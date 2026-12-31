@@ -236,14 +236,67 @@ def test_changed_counts_deletions_and_replacements_but_not_insertions():
     assert pair.words("Test\u9999\u6e2f\u3002") == ["test", "\u9999", "\u6e2f"]
 
 
-def test_replay_keeps_preview_times_on_their_own_segment(monkeypatch, replay_asr):
+def test_agreement_compares_complete_words(replay_asr):
+    prefix = replay_asr.agreed_prefix
+    assert prefix("Look at cars", "look, at carpets") == "look, at"
+    assert prefix("We can", "We can't go") == "We"
+    assert prefix("Go\u9999\u6e2f", "GO\u9999\u8eca") == "GO\u9999"
+    assert prefix("Hello", "Hello!") == "Hello"
+    assert prefix("...", "...") == ""
+
+
+@pytest.mark.parametrize("early", [False, True])
+def test_agreement_retracts_and_resets_without_losing_edits(monkeypatch, replay_asr, early):
+    first_frames, second_frames = (10, 20) if early else (20, 40)
+    results = {first_frames: "Go home", second_frames: "Go there",
+               second_frames + 20: "Stay there", second_frames + 40: "Stay here"}
+    monkeypatch.setattr(pair, "decoder", lambda _: lambda x: (
+        results.get(len(x) // pair.BLOCK, "Stay here now"), "en"))
+    sink = pair.Sink()
+    args = SimpleNamespace(speech="S2", target="en", provisional=True,
+                           early_preview=early, preview_agreement=True)
+    with ExitStack() as stack:
+        track, = pair.replay(args, [None], sink, stack, Mock())
+        segments = track.inference_queue
+
+        def feed(count, voiced=True):
+            for _ in range(count):
+                track.audio_queue.put((np.ones(pair.BLOCK, dtype="int16"), voiced))
+            track.audio_queue.drain()
+            segments.drain()
+
+        feed(first_frames)
+        assert not track.buffer.revisions
+        feed(second_frames - first_frames)
+        assert track.buffer.revisions[-1][1] == "Go"
+        feed(20)
+        assert track.buffer.revisions[-1][1] == ""
+        feed(20)
+        assert track.buffer.revisions[-1][1] == "Stay"
+        feed(2)
+        feed(13, False)
+        results[first_frames] = "Stay here"
+        feed(first_frames)
+        assert not track.buffer.revisions
+        feed(2)
+        feed(13, False)
+        sink.drain()
+    first, second = segments.rows
+    assert first["source"] == second["source"] == "Stay here now"
+    assert [text for _, text in first["revisions"]] == ["Go", "", "Stay"]
+    assert "revisions" not in second
+    assert pair.revision_counts(segments.rows, lambda x: x)["edits"] == 1
+
+
+@pytest.mark.parametrize("early,first_frames", [(False, 20), (True, 10)])
+def test_replay_keeps_preview_times_on_their_own_segment(monkeypatch, replay_asr, early, first_frames):
     """Drive the real queue wrappers without native inference, devices or wall-clock pacing."""
     asr = replay_asr
     draft, final = "a blue preview", "a green preview"
     monkeypatch.setattr(pair, "decoder", lambda _: lambda x: (
-        draft if len(x) == asr.PREVIEW_FRAMES * pair.BLOCK else final, "en"))
+        draft if len(x) == first_frames * pair.BLOCK else final, "en"))
     sink = pair.Sink()
-    args = SimpleNamespace(speech="S1", target="en", provisional=True)
+    args = SimpleNamespace(speech="S1", target="en", provisional=True, early_preview=early)
     with ExitStack() as stack:
         track, = pair.replay(args, [None], sink, stack, Mock())
         frames = track.audio_queue
@@ -255,27 +308,31 @@ def test_replay_keeps_preview_times_on_their_own_segment(monkeypatch, replay_asr
             frames.drain()
             segments.drain()
 
-        feed(asr.PREVIEW_FRAMES, True)
+        feed(first_frames, True)
         assert not segments.rows and not sink.rows
         feed(2, True)
         feed(13, False)
         # The preview of a rejected segment must vanish before a short next turn.
         gate = sys.modules["voice_gate"].has_speech
-        feed(asr.PREVIEW_FRAMES, True)
+        feed(first_frames, True)
         assert track.buffer.revisions
         gate.return_value = False
         feed(13, False)
         assert not track.buffer.revisions
         gate.return_value = True
-        feed(12, True)
+        feed(10, True)
+        feed(2, True)
         feed(13, False)
         sink.drain()
     first, second = segments.rows
     assert first["revisions"][0][1] == draft and first["source"] == final
-    assert "revisions" not in second
+    if early:
+        assert second["revisions"][0][1] == draft
+    else:
+        assert "revisions" not in second
     assert first["first_words_s"] < first["span_s"] + first["asr_s"]
     report = pair.summarize([track], 3., False)
-    assert report["source_metrics"]["A"]["changed_words"]["edits"] == 1
+    assert report["source_metrics"]["A"]["changed_words"]["edits"] == 1 + int(early)
     assert "preview" not in json.dumps(report)
 
 
