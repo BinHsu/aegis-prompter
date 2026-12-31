@@ -88,3 +88,28 @@ loads as measurements of a live call. Each row names its `mode` as
   include a partial turn. A custom WAV has no associated reference table.
   This score measures recognition only. It cannot establish translation
   meaning or confirm an entire deployment on its own.
+
+## Source text timing and revisions
+
+Read `source_metrics.A` and `source_metrics.B` separately. Timing pairs are
+[p50, p95] in seconds. Empty samples give `null`. Only segments with a final
+source line count, even if translation was skipped or failed. Check the
+`lines` and `over_8s` counts alongside the timings.
+
+- `first_words_s` measures from the start of the first voiced frame to the
+  first source text in memory. The baseline produces only a final line.
+  `first_words_over_8s_s` restricts this to segments spanning more than
+  eight seconds. The span runs through the end of the last voiced frame
+  on the audio clock, including short pauses within a segment.
+- `final_text_s` measures from submission of that last voiced frame to
+  the final line entering the replay buffer. Neither source measurement
+  includes screen refresh or waits for translation.
+- `changed_words` compares successive provisional lines and then the last
+  revision with the final line. It counts deletions and replacements along
+  a minimum edit path, preferring fewer changes to existing words on ties.
+  Appending words is free. Punctuation separates words, case is ignored
+  and each Han character counts as one word. The `ratio` is total `edits`
+  divided by total `final_words`, or `null` without any final words.
+  With no revisions it is zero for nonempty text. `changed_words_t2s`
+  repeats the calculation after OpenCC converts each line to Simplified
+  Chinese. Neither calculation exports source or provisional text.

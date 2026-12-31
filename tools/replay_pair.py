@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -41,6 +42,7 @@ class StampedQueue(queue.Queue):
         self.upstream = upstream
         self.end = None
         self.position = 0
+        self.boundary = Boundary()
         self.current = None
         self.rows = []
         self.paced = False
@@ -71,15 +73,20 @@ class StampedQueue(queue.Queue):
         if self.upstream is None:
             self.position += BLOCK
             if item[1]:
-                self.end = (stamp, self.position / RATE, 0.)
+                if not self.boundary.voiced:
+                    self.start_sample = self.position - BLOCK
+                span = (self.position - self.start_sample) / RATE
+                self.end = (stamp, self.position / RATE, 0., span)
             elif self.paced and self.end:
                 # Timestamp the last voiced frame on the audio clock, relative
                 # to this frame's submission. Queue and neural gate time remain real.
                 silence = self.position / RATE - self.end[1]
-                self.end = (stamp - silence, self.end[1], silence)
+                self.end = (stamp - silence, self.end[1], silence, self.end[3])
+            # Reset even when the gate rejects this segment before ASR.
+            self.boundary.closes(item[1])
         else:
             self.in_flight = True
-            self.current = dict(end=stamp[0], audio_s=stamp[1], status="ASR filtered")
+            self.current = dict(end=stamp[0], audio_s=stamp[1], span_s=stamp[3], status="ASR filtered")
             if self.upstream.paced:
                 self.current["endpoint_s"] = stamp[2]
             self.rows.append(self.current)
@@ -102,7 +109,11 @@ class Sink:
     def add(self, row, text):
         with self.cv:
             turn = len(self.rows) + 1
-            row.update(turn=turn, source=text, status="awaiting gate", asr_s=time.monotonic()-row["end"])
+            now = time.monotonic()
+            row.update(turn=turn, source=text, status="awaiting gate", asr_s=now-row["end"])
+            if "span_s" in row:
+                first = row["revisions"][0][0] if row.get("revisions") else now
+                row["first_words_s"] = row["span_s"] + (first - row["end"])
             self.rows[turn] = row
             return turn
 
@@ -331,6 +342,60 @@ def cer(reference, hypothesis):
     return distance / len(ref)
 
 
+def words(text):
+    """Count each Han character separately, splitting other words at punctuation."""
+    return re.findall(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]|"
+                      r"[^\W_\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]+",
+                      text.casefold())
+
+
+def changed(old, new):
+    """Minimize (Levenshtein distance, old words deleted or replaced) in that order."""
+    prev = [(i, i) for i in range(len(old) + 1)]
+    for j, right in enumerate(new, 1):
+        row = [(j, 0)]
+        for i, left in enumerate(old, 1):
+            if left == right:
+                row.append(prev[i - 1])
+            else:
+                cost, edits = min(row[-1], prev[i - 1])  # Delete or replace.
+                row.append(min((cost + 1, edits + 1), (prev[i][0] + 1, prev[i][1])))
+        prev = row
+    return prev[-1][1]
+
+
+def revision_counts(rows, convert):
+    """Revisions are ordered (monotonic timestamp, source text) pairs, per segment."""
+    edits = total = 0
+    for row in rows:
+        previous = []
+        for _, text in row.get("revisions", ()):
+            current = words(convert(text))
+            edits += changed(previous, current)
+            previous = current
+        final = words(convert(row["source"]))
+        edits += changed(previous, final)
+        total += len(final)
+    return dict(edits=edits, final_words=total, ratio=edits / total if total else None)
+
+
+def source_metrics(rows, convert):
+    import numpy as np
+
+    def percentiles(values):
+        return np.percentile(values, [50, 95]).tolist() if values else None
+
+    finals = [r for r in rows if "source" in r]
+    first = [r for r in finals if "first_words_s" in r]
+    long = [r for r in first if r["span_s"] > 8]
+    return dict(lines=len(finals), over_8s=len(long),
+                first_words_s=percentiles([r["first_words_s"] for r in first]),
+                first_words_over_8s_s=percentiles([r["first_words_s"] for r in long]),
+                final_text_s=percentiles([r["asr_s"] for r in finals]),
+                changed_words=revision_counts(finals, lambda text: text),
+                changed_words_t2s=revision_counts(finals, convert))
+
+
 def summarize(tracks, seconds, reference):
     import numpy as np
     from opencc import OpenCC
@@ -340,19 +405,20 @@ def summarize(tracks, seconds, reference):
         with public_file(FIXTURES / "conversation/turns.tsv").open(encoding="utf8") as f:
             refs = [r for r in csv.DictReader(f, delimiter="\t") if float(r["end_s"]) <= seconds]
     convert = OpenCC("t2s").convert
-    turns, scores = [], {}
+    turns, scores, metrics = [], {}, {}
     for key, track in zip("AB", tracks):
         rows = track.inference_queue.rows
+        metrics[key] = source_metrics(rows, convert)
         truth = "".join(r["reference"] for r in refs if r["track"] == key)
         if truth:
             source = "".join(row.get("source", "") for row in rows)
             scores[key] = [cer(truth, source), cer(convert(truth), convert(source))]
         for r in rows:
-            turns.append(dict(track=key, **{k: v for k, v in r.items() if k not in ("source", "end")}))
+            turns.append(dict(track=key, **{k: v for k, v in r.items() if k not in ("source", "end", "revisions")}))
     turns.sort(key=lambda row: row["audio_s"])
     eligible = sum(bool(r.get("eligible")) for r in turns)
     delays = [r["delay_s"] for r in turns if r["status"] == tr.STATUS_DONE]
-    return dict(cer=scores, translated=len(delays), eligible=eligible,
+    return dict(source_metrics=metrics, cer=scores, translated=len(delays), eligible=eligible,
                 coverage=len(delays)/eligible if eligible else None,
                 delay=np.percentile(delays, [50, 95]).tolist() if delays else None, turns=turns)
 

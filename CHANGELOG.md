@@ -5,6 +5,9 @@ All notable changes to this project are documented in this file.
 ## [Unreleased]
 
 ### Added
+- [Pair replay](docs/pair-replay.md#source-text-timing-and-revisions) now
+  reports first words, final source latency and word changes per track,
+  including separate first-word timings for segments longer than eight seconds.
 - Opt-in full-app playback diagnostics compare per-track callback timing and finalized WAV frames with Speaker input, translation and Streamlit live refresh independently controlled.
 
 ### Changed
