@@ -154,6 +154,12 @@ class RawInputStream:
 
     def __enter__(self):
         data = bytearray(480 * 4)
+        if os.getenv("FAKE_INPUT") == "idle":
+            return self
+        if os.getenv("FAKE_INPUT") == "backlog":
+            for i in range(67):  # 2.01 seconds queued before Start returns.
+                self.callback(data, 480, SimpleNamespace(inputBufferAdcTime=i * 0.03), None)
+            return self
         for adc in (1., 1.03, 1.09):
             self.callback(data, 480, SimpleNamespace(inputBufferAdcTime=adc),
                           SimpleNamespace(input_overflow=adc == 1.03))
@@ -228,6 +234,57 @@ def test_worker_loss_is_distinct_from_vad_and_writer_drops(track):
     assert report["transport_drops"] == 5 and report["transport_failed"]
     assert report["audio_drops"] == report["writer"]["dropped_blocks"] == 0
     assert "Capture worker drops: 5" in track.capture_clock.warning()
+
+
+def test_live_stall_resets_meter_and_silent_blocks_clear_it(fake_input, monkeypatch):
+    monkeypatch.setenv("FAKE_INPUT", "idle")
+    now = 10.
+    monkeypatch.setattr(tr, "time", SimpleNamespace(monotonic=lambda: now))
+    track = fake_input
+    try:
+        track.start()
+        clock = track.capture_clock
+        now += 2.9
+        assert not clock.stalled()
+        now = 13.
+        assert clock.stalled() and track.live_input.process.poll() is None
+        track._receive_live(np.ones(480, dtype=np.float32).tobytes(), 480,
+                            SimpleNamespace(inputBufferAdcTime=1.), None, now)
+        assert not clock.stalled() and track.get_rms() == 1.
+        now += 3.
+        assert clock.stalled() and track.get_rms() == 0.
+        for i in range(120):
+            now += 0.03
+            deliver(track, 1.03 + i * 0.03)
+            assert not clock.stalled() and track.get_rms() == 0.
+    finally:
+        track.stop()
+
+
+def test_stop_drains_two_seconds_of_audio_after_three_second_reader_stall(
+        fake_input, tmp_path, monkeypatch):
+    monkeypatch.setenv("FAKE_INPUT", "backlog")
+    release = threading.Event()
+    blocked = threading.Event()
+    receive = fake_input._receive_live
+
+    def delayed(*args):
+        blocked.set()
+        assert release.wait(timeout=8)
+        receive(*args)
+
+    fake_input._receive_live = delayed
+    try:
+        fake_input.start(archive_path=str(tmp_path / "backlog.wav"),
+                         playback_window=tr.PlaybackWindow())
+        assert blocked.wait(timeout=2)
+    finally:
+        threading.Timer(3, release.set).start()
+        fake_input.stop()
+    report = fake_input.capture_report()
+    assert not report["transport_failed"]
+    # All 67 queued blocks plus the final block on stream close.
+    assert report["session"]["frames"] == report["writer"]["wav_frames"] == 68 * 480
 
 
 def test_stop_reaps_a_hung_input_and_joins_the_reader(fake_input, monkeypatch):

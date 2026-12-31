@@ -220,6 +220,10 @@ Stated without implementation. Each item is something the product must do, or mu
 - **R8 — One meeting may contain both English and Chinese.** Both must be transcribed.
 - **R9 — Live subtitle quality is explicitly not a goal.** The speaker on stage needs the
   gist. Cosmetic correctness is deferred to post-processing.
+  Optional provisional source captions must pass the same voice gate and
+  yield to final decoding. Keep one revisable line per track in memory.
+  Only final text may reach translation, the advisor, saved records or the
+  post-meeting prompt.
 - **R10 — Traditional Chinese** is the target script for the Taiwan context — subject to R9
   for the live path.
 - **R11 — The ASR model must be a deliberate choice**, re-examined rather than inherited.
@@ -3215,6 +3219,13 @@ Verified with Command Line Tools `clang` only — **no Xcode required**.
   sparse-plus-dense** become much less urgent: at the note count this product actually uses, the
   shipped encoder is already right 85% of the time. **Neither should be bought before the real meeting
   says the slot is worth improving at all.**
+
+- **V119 — Earlier source captions come with revisions.**
+  In the [600 s two-track comparison](docs/pair-results.md#provisional-source-captions-for-15)
+  on a 48 GiB M4 Pro, both Cohere models showed median first words within
+  0.84 s with previews on. Neither met the 1.5 s p95 or 10% revision target.
+  Final CER was unchanged for both. Whisper missed both latency targets
+  and its simplified CER rose from 23.47% to 24.01% on track B.
 
 - **V118 — Final-only captions miss the first-word target on both tracks.**
   In a 600 s real-time [ASCEND replay](docs/pair-results.md#source-latency-baseline-for-13)

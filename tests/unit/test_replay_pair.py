@@ -26,17 +26,24 @@ def test_public_path_must_stay_inside_fixtures(tmp_path, monkeypatch):
             pair.public_file(path)
 
 
-@pytest.mark.parametrize("paced", [False, True])
-def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypatch, paced):
+@pytest.fixture
+def replay_asr(monkeypatch):
     for module in ("sounddevice", "webrtcvad", "torch", "voice_gate"):
         monkeypatch.setitem(sys.modules, module, Mock())
-    monkeypatch.delitem(sys.modules, "transcriber", raising=False)
+    # Restore even an initially absent module after importing it over audio stubs.
+    monkeypatch.setitem(sys.modules, "transcriber", None)
+    del sys.modules["transcriber"]
     import transcriber
     monkeypatch.setattr(transcriber.webrtcvad, "Vad", lambda level: SimpleNamespace(
         is_speech=lambda data, rate: bool(np.frombuffer(data, dtype="int16").any())))
-    monkeypatch.setattr(pair, "decoder", lambda key: lambda x: ("Please postpone the meeting", None))
     monkeypatch.setitem(sys.modules, "opencc", SimpleNamespace(
         OpenCC=lambda mode: SimpleNamespace(convert=lambda x: x)))
+    return transcriber
+
+
+@pytest.mark.parametrize("paced", [False, True])
+def test_pair_replay_times_both_tracks_and_preserves_language(tmp_path, monkeypatch, paced, replay_asr):
+    monkeypatch.setattr(pair, "decoder", lambda key: lambda x: ("Please postpone the meeting", None))
 
     class Audio:
         samplerate = pair.RATE
@@ -227,3 +234,78 @@ def test_changed_counts_deletions_and_replacements_but_not_insertions():
     assert pair.changed(pair.words("go home now"), pair.words("go")) == 2
     assert pair.changed(pair.words("go home"), pair.words("home go")) == 1
     assert pair.words("Test\u9999\u6e2f\u3002") == ["test", "\u9999", "\u6e2f"]
+
+
+def test_replay_keeps_preview_times_on_their_own_segment(monkeypatch, replay_asr):
+    """Drive the real queue wrappers without native inference, devices or wall-clock pacing."""
+    asr = replay_asr
+    draft, final = "a blue preview", "a green preview"
+    monkeypatch.setattr(pair, "decoder", lambda _: lambda x: (
+        draft if len(x) == asr.PREVIEW_FRAMES * pair.BLOCK else final, "en"))
+    sink = pair.Sink()
+    args = SimpleNamespace(speech="S1", target="en", provisional=True)
+    with ExitStack() as stack:
+        track, = pair.replay(args, [None], sink, stack, Mock())
+        frames = track.audio_queue
+        segments = track.inference_queue
+
+        def feed(count, voiced):
+            for _ in range(count):
+                frames.put((np.ones(pair.BLOCK, dtype="int16"), voiced))
+            frames.drain()
+            segments.drain()
+
+        feed(asr.PREVIEW_FRAMES, True)
+        assert not segments.rows and not sink.rows
+        feed(2, True)
+        feed(13, False)
+        # The preview of a rejected segment must vanish before a short next turn.
+        gate = sys.modules["voice_gate"].has_speech
+        feed(asr.PREVIEW_FRAMES, True)
+        assert track.buffer.revisions
+        gate.return_value = False
+        feed(13, False)
+        assert not track.buffer.revisions
+        gate.return_value = True
+        feed(12, True)
+        feed(13, False)
+        sink.drain()
+    first, second = segments.rows
+    assert first["revisions"][0][1] == draft and first["source"] == final
+    assert "revisions" not in second
+    assert first["first_words_s"] < first["span_s"] + first["asr_s"]
+    report = pair.summarize([track], 3., False)
+    assert report["source_metrics"]["A"]["changed_words"]["edits"] == 1
+    assert "preview" not in json.dumps(report)
+
+
+@pytest.mark.parametrize("replay", [False, True])
+def test_only_whisper_previews_are_greedy(monkeypatch, replay_asr, replay):
+    from dialogue_buffer import DialogueBuffer
+
+    asr = replay_asr
+    fake = Mock()
+    monkeypatch.setitem(sys.modules, "mlx_whisper", fake)
+    fake.transcribe.side_effect = [
+        dict(text="warm up", language="en"),
+        dict(text="temporary source", language="zh"),
+        dict(text="completed source", language="en"),
+    ]
+    if replay:
+        infer = pair.decoder("S1")
+        wrapped = pair.make_decoder(infer, pair.Track(pair.Sink()), asr.normalize_language)
+        monkeypatch.setattr(asr, "resolve_backend", lambda path: ("S1", wrapped))
+    buffer = DialogueBuffer()
+    track = asr.Transcriber(None, "Participant", buffer, gate=(True, "stub", .25),
+                            provisional=True)
+    track.is_running = True
+    audio = np.zeros(9600, dtype=np.float32)
+    track._decode_preview(asr.Preview(0, audio))
+    assert buffer.live_captions()[0]["text"] == "temporary source"
+    assert track._transcribe.last_language == "en"
+    with asr.NPU_LOCK:
+        assert track._transcribe(audio) == "completed source"
+    warmup, preview, final = fake.transcribe.call_args_list
+    assert "temperature" not in final.kwargs
+    assert warmup.kwargs == final.kwargs
+    assert preview.kwargs == {**final.kwargs, "temperature": 0.0}

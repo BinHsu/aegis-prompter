@@ -54,6 +54,50 @@ There were no provisional revisions across 737 final words on A and
 1,510 on B. One filtered ASR segment produced no line. All 130 eligible
 translations completed. These timings exclude display refresh.
 
+## Provisional source captions for #15
+
+Both ASCEND tracks ran together in real time for 600 seconds on a 48 GiB M4 Pro
+with English subtitles. The Whisper off rows come from #13 above. The other
+five rows per track were measured on 2026-12-31 using the
+[replay commands](pair-replay.md#source-text-timing-and-revisions).
+S1 is Whisper large-v3-turbo, S2 is Cohere Transcribe 2.0 and S3 is its Nano variant.
+S2 uses T6 because S2T2 exceeds the memory limit.
+
+Times are p50 / p95 seconds to the in-memory update, excluding screen refresh.
+First words start at speech onset and final text starts at the last voiced frame.
+Percentages show raw / simplified Chinese results. Changed words count cumulative
+edits relative to the final word count.
+
+| Pair | Preview | Track | Lines | First words | First words >8 s (n) | Final text | Changed words | Final CER |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| S1T2 | off | A | 101 | 3.081 / 9.275 | 13.124 / 17.241 (5) | 1.443 / 2.736 | 0% / 0% | 23.50% / 22.94% |
+| S1T2 | off | B | 126 | 4.644 / 11.029 | 11.184 / 14.560 (12) | 1.434 / 2.449 | 0% / 0% | 29.69% / 23.47% |
+| S1T2 | on | A | 101 | 2.907 / 5.571 | 4.104 / 8.405 (5) | 1.780 / 3.767 | 6.86% / 6.31% | 23.33% / 22.77% |
+| S1T2 | on | B | 126 | 2.920 / 6.015 | 2.584 / 5.511 (12) | 1.622 / 3.149 | 16.03% / 11.08% | 30.24% / 24.01% |
+| S2T6 | off | A | 102 | 2.052 / 8.645 | 12.537 / 16.499 (5) | 0.674 / 0.867 | 0.00% / 0.00% | 16.15% / 16.15% |
+| S2T6 | off | B | 125 | 3.796 / 10.506 | 10.653 / 13.978 (12) | 0.711 / 0.864 | 0.00% / 0.00% | 11.18% / 11.18% |
+| S2T6 | on | A | 102 | 0.837 / 2.383 | 0.724 / 1.751 (5) | 0.576 / 0.732 | 16.30% / 16.30% | 16.15% / 16.15% |
+| S2T6 | on | B | 125 | 0.818 / 1.999 | 0.715 / 1.958 (12) | 0.632 / 0.790 | 24.30% / 24.30% | 11.18% / 11.18% |
+| S3T2 | off | A | 102 | 1.915 / 8.376 | 12.353 / 16.292 (5) | 0.560 / 0.679 | 0.00% / 0.00% | 18.00% / 18.00% |
+| S3T2 | off | B | 125 | 3.673 / 10.204 | 10.384 / 13.768 (12) | 0.574 / 0.717 | 0.00% / 0.00% | 15.84% / 15.84% |
+| S3T2 | on | A | 102 | 0.778 / 1.777 | 0.770 / 0.794 (5) | 0.519 / 0.669 | 27.86% / 27.86% | 18.00% / 18.00% |
+| S3T2 | on | B | 125 | 0.754 / 1.868 | 0.791 / 1.104 (12) | 0.551 / 0.663 | 40.98% / 39.53% | 15.84% / 15.84% |
+
+Both Cohere models met the 1 s median first-word target and both final-text
+targets with unchanged CER. Neither met the 1.5 s first-word p95 or 10%
+revision target. Nano produced the earliest median words and the most edits.
+Whisper missed both latency targets and exceeded 10% revisions on B. Its
+simplified CER fell 0.17 percentage points on A and rose 0.54 on B.
+Whisper varies between runs, so this comparison cannot establish equal accuracy.
+An earlier trial using sampled Whisper retries for previews reached 27.99%
+simplified CER on B. The table uses a single greedy preview pass. A final
+can still wait for a preview already running when the segment closes.
+
+In a separate accelerated check, the live voice gate admitted zero final
+segments from 21 public real and derived non-speech WAVs in either mode.
+The decoder was a stub that always returned an acceptable line, so this
+checks the gate and record path independently of model accuracy.
+
 ## Pair measurements
 
 Paced replay skips idle gaps. Delays estimate end-of-speech to final subtitle and cannot establish live performance.

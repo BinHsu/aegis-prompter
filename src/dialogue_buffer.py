@@ -37,6 +37,7 @@ class DialogueBuffer:
         # post-meeting prompt ever see (R3, `docs/decisions/0017`). The translation keys exist in
         # memory for the live display and are never written anywhere.
         self.dialogue = []
+        self._provisional = {}  # One display-only source line per input role.
         self._turn_seq = 0  # turn_id counter; restarts at 1 for each session, never reused within one
 
         # One slot per kind of advisor output, never one shared slot (V24). A single
@@ -73,6 +74,7 @@ class DialogueBuffer:
         # carries the id of the session that made it, and `set_translation` matches on both -- so
         # a fresh turn 1 can never be confused with a stale turn 1 that is still on screen.
         with self.lock:
+            self._provisional.clear()
             self.session_id = session_id
             self._turn_seq = 0
         self.session_file = os.path.join(history_dir, f"Meeting_{session_id}.md")
@@ -153,6 +155,7 @@ class DialogueBuffer:
 
         with self.lock:
             timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+            self._provisional.pop(role, None)
             self._turn_seq += 1
             turn_id = self._turn_seq
             self.dialogue.append({
@@ -249,6 +252,19 @@ class DialogueBuffer:
         with self.lock:
             return {source: dict(slot) for source, slot in self.advice_slots.items()}
 
+    def set_provisional(self, role, text):
+        with self.lock:
+            if text:
+                self._provisional[role] = text
+            else:
+                self._provisional.pop(role, None)
+
+    def live_captions(self):
+        """Atomically snapshot finals and the current drafts for the running view only."""
+        with self.lock:
+            return self.dialogue + [dict(role=role, text=text, provisional=True)
+                                    for role, text in self._provisional.items()]
+
     def get_full_dialogue(self):
         """Returns a snapshot of the raw dialogue dictionaries in memory."""
         with self.lock:
@@ -277,6 +293,7 @@ class DialogueBuffer:
         """Purges memory buffers."""
         with self.lock:
             self.dialogue.clear()
+            self._provisional.clear()
             # `_turn_seq` is deliberately NOT reset: `clear()` keeps the session, so restarting the
             # ids would let a late translation of a cleared turn 1 land on the next turn 1. Ids
             # restart only in `start_session`, where the session id changes with them.

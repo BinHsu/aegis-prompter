@@ -842,12 +842,13 @@ def test_running_captions_and_track_failures(app_env, monkeypatch):
                               capture_clock=SimpleNamespace(transport_failed=True))
     participant = SimpleNamespace(
         get_rms=lambda: 0, stream_opened=True, audio_drops=0,
-        capture_clock=SimpleNamespace(transport_failed=False, warning=lambda: "2 ADC gaps"),
+        capture_clock=SimpleNamespace(transport_failed=False, stalled=lambda: True,
+                                      warning=lambda: "2 ADC gaps"),
     )
     state = SimpleNamespace(
         is_running=True, transcriber_me=speaker, transcriber_other=participant,
         me_name="Speaker", other_name="Participant", advisor=None,
-        buffer=SimpleNamespace(get_full_dialogue=lambda: entries, get_advice_slots=lambda: {}),
+        buffer=SimpleNamespace(live_captions=lambda: entries, get_advice_slots=lambda: {}),
     )
     monkeypatch.setitem(sys.modules, "global_state", SimpleNamespace(get_global_state=lambda: state))
     at = AppTest.from_file(APP, default_timeout=60)
@@ -863,3 +864,28 @@ def test_running_captions_and_track_failures(app_env, monkeypatch):
     assert band.value.index("Previous turn") < band.value.index("Current turn")
     assert band.value.index("Current turn") < band.value.index("Translated line")
     assert not any(band in col.markdown for col in at.columns)
+    assert any("Participant has received no audio blocks" in w.value for w in at.warning)
+    participant.capture_clock.stalled = lambda: False
+    at.run()
+    assert not at.exception
+    assert not any("no audio blocks" in w.value for w in at.warning)
+    assert any("2 ADC gaps" in w.value for w in at.warning)
+
+    entries.append(dict(role="Speaker (You)", text="Next <idea>", provisional=True))
+    at.run()
+    assert not at.exception
+    band, = [m for m in at.markdown if 'class="transcript-box"' in m.value]
+    assert "Previous turn" in band.value
+    assert band.value.index("Translated line") < band.value.index("Next &lt;idea&gt;")
+    assert 'class="turn turn-me provisional"' in band.value and "Provisional" in band.value
+
+    entries.append(dict(role="Participant", text="Another draft", provisional=True))
+    at.run()
+    assert not at.exception
+    band, = [m for m in at.markdown if 'class="transcript-box"' in m.value]
+    assert "Oldest turn" not in band.value
+    assert band.value.count('class="turn ') == 4
+    assert band.value.index("Previous turn") < band.value.index("Current turn")
+    assert band.value.index("Current turn") < band.value.index("Translated line")
+    for draft in ("Next &lt;idea&gt;", "Another draft"):
+        assert band.value.index("Translated line") < band.value.index(draft)

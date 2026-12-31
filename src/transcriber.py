@@ -9,7 +9,8 @@ import math
 import time
 import os
 from functools import lru_cache
-from typing import Protocol
+from typing import NamedTuple, Protocol
+from weakref import WeakKeyDictionary
 
 import audio_archive
 from capture_worker import LiveInput
@@ -22,6 +23,17 @@ logger = logging.getLogger("Transcriber")
 # Global NPU inference lock to prevent background threads from crashing Apple Metal
 # when dual microphones capture voice streams simultaneously.
 NPU_LOCK = threading.Lock()
+
+# One decoder serves both tracks. Reserve priority before a final enters either
+# queue, including the gap between a worker taking the item and acquiring Metal.
+_PRIORITY = threading.Lock()
+_FINALS = WeakKeyDictionary()
+PREVIEW_FRAMES = 20  # 600 ms of voiced frames, excluding pauses.
+
+
+class Preview(NamedTuple):
+    segment: int
+    audio: np.ndarray
 
 
 class ASRBackend(Protocol):
@@ -90,7 +102,10 @@ def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
     family = model_search.family_for(model_path)
     import mlx_whisper
 
-    def _whisper(audio):
+    def _whisper(audio, *, preview=False):
+        # Unfinished speech can trigger several sampled fallback passes. A single
+        # greedy pass leaves the random stream and language metadata for finals.
+        options = {"temperature": 0.0} if preview else {}
         result = mlx_whisper.transcribe(
             audio,
             path_or_hf_repo=model_path,
@@ -104,16 +119,19 @@ def resolve_backend(model_path, initial_prompt=None) -> tuple[str, ASRBackend]:
             condition_on_previous_text=False,
             compression_ratio_threshold=2.4,
             initial_prompt=initial_prompt,
+            **options,
         )
         # The `language` key is already in the dict this call returns (one code for the whole call,
         # no score). Kept on the callable rather than returned, because every caller of this
         # function -- relisten, the measurement tools, the tests -- expects `callable(audio) -> text`.
         # Read by the one inference thread of the owning `Transcriber` right after the call returns,
         # so there is no second reader to race.
-        _whisper.last_language = normalize_language(result.get("language"), result.get("text"))
+        if not preview:
+            _whisper.last_language = normalize_language(result.get("language"), result.get("text"))
         return (result.get("text") or "").strip()
 
     _whisper.last_language = None
+    _whisper.preview = lambda audio: _whisper(audio, preview=True)
     return family["id"], _whisper
 
 
@@ -198,6 +216,7 @@ class CaptureClock:
         self.rate = rate
         self.expected_adc = None
         self.callbacks = 0
+        self.opened_s = None
         self.first_s = self.last_s = None
         self.frames = 0
         self.gaps = 0
@@ -243,6 +262,13 @@ class CaptureClock:
                     reversals=self.backward, unavailable=self.invalid,
                     flags=self.status_counts.copy())
 
+    def stalled(self):
+        """Only live inputs have a deadline, including before the first block."""
+        if self.opened_s is None:
+            return False
+        last = self.last_s if self.last_s is not None else self.opened_s
+        return time.monotonic() - last >= 3.0
+
     def warning(self):
         if not (self.gaps or self.backward or self.invalid or self.status_counts
                 or self.transport_drops or self.transport_failed):
@@ -284,12 +310,16 @@ class Transcriber:
 
     def __init__(self, device_idx, role, buffer_instance,
                  model_path="mlx-community/whisper-large-v3-turbo",
-                 device_name=None, gate=None):
+                 device_name=None, gate=None, provisional=False):
         # `gate` is `(enabled, model_id, min_speech_s)` from `voice_gate.settings_from`, or `None`
         # for the behaviour every version before 2026-08-18 had: transcribe every segment. Passed
         # in rather than read here, because `Transcriber` reads no configuration -- `.env` is the
         # app's (R32) and a capture object that consulted it would be a second reader.
         self._gate_enabled, self._gate_model, self._gate_min_speech = gate or (False, "", None)
+        self.provisional = provisional and self._gate_enabled
+        self._segment = 0
+        self._visible_segment = None
+        self._preview_lock = threading.Lock()
         self.device_idx = device_idx
         self.device_name = device_name
         self.role = role
@@ -360,7 +390,7 @@ class Transcriber:
             return
 
         window = self.playback_window
-        if window is not None and arrival is None:
+        if arrival is None and (window is not None or self.capture_clock.opened_s is not None):
             arrival = time.monotonic()
         self.capture_clock.observe(frames, time_info, status, arrival)
         if window is not None and window.contains(arrival):
@@ -395,7 +425,45 @@ class Transcriber:
 
     def get_rms(self):
         """Retrieves latest audio strength (0.0 ~ 1.0)"""
-        return self.last_rms
+        return 0.0 if self.capture_clock.stalled() else self.last_rms
+
+    def _passes_gate(self, audio):
+        if not self._gate_enabled:
+            return True
+        import voice_gate
+        return voice_gate.has_speech(audio, self._gate_model, self._gate_min_speech,
+                                     self.sample_rate)
+
+    def _offer_preview(self, frames):
+        # On the VAD worker, never in the audio callback. A preview is disposable:
+        # don't spend CPU screening it if a final is queued or the decoder is busy.
+        with _PRIORITY:
+            if _FINALS or NPU_LOCK.locked() or not self.inference_queue.empty():
+                return
+        audio = np.concatenate(frames).astype(np.float32) / 32767.0
+        if self._passes_gate(audio):
+            self.inference_queue.put(Preview(self._segment, audio))
+
+    def _decode_preview(self, request):
+        with _PRIORITY:
+            if (_FINALS or request.segment != self._segment
+                    or not NPU_LOCK.acquire(blocking=False)):
+                return
+        try:
+            decode = getattr(self._transcribe, "preview", self._transcribe)
+            text = decode(request.audio)
+        finally:
+            NPU_LOCK.release()
+        with self._preview_lock:
+            if self.is_running and request.segment == self._segment and is_acceptable(text):
+                self.buffer.set_provisional(self.role, text)
+                self._visible_segment = request.segment
+
+    def _clear_preview(self, segment=None):
+        with self._preview_lock:
+            if segment is None or self._visible_segment == segment:
+                self.buffer.set_provisional(self.role, "")
+                self._visible_segment = None
 
     def _processing_thread(self):
         """Background worker: groups VAD speech frames and delegates to Whisper NPU."""
@@ -445,6 +513,11 @@ class Transcriber:
                 
                 if (silence_frames >= silence_flush_limit or len(speech_buffer) >= max_speech_chunks) and len(speech_buffer) > 0:
                     
+                    if self.provisional:
+                        with self._preview_lock:
+                            closed = self._segment
+                            self._segment += 1
+
                     # Pack 16-bit frames and convert to float32 for Whisper
                     audio_data = np.concatenate(speech_buffer)
                     audio_float32 = audio_data.astype(np.float32) / 32767.0
@@ -466,14 +539,13 @@ class Transcriber:
                     # It is off unless configured, it fails open, and it costs 32 ms when on
                     # (V82, V83). This is not the audio callback, so a 32 ms call here is allowed;
                     # it would not be there.
-                    if self._gate_enabled:
-                        import voice_gate
-                        if not voice_gate.has_speech(audio_float32, self._gate_model,
-                                                     self._gate_min_speech, self.sample_rate):
-                            logger.info(f"[{self.role}] Gate: "
-                                        f"{len(audio_float32) / self.sample_rate:.2f}s not speech; "
-                                        f"not transcribed.")
-                            continue
+                    if not self._passes_gate(audio_float32):
+                        if self.provisional:
+                            self._clear_preview(closed)
+                        logger.info(f"[{self.role}] Gate: "
+                                    f"{len(audio_float32) / self.sample_rate:.2f}s not speech; "
+                                    f"not transcribed.")
+                        continue
 
                     # Send prepared audio chunk to the dedicated inference thread instantly.
                     # The timestamp rides along so the worker can report how long this segment
@@ -481,7 +553,15 @@ class Transcriber:
                     # after the worker has already picked the segment up. V67 measured contention
                     # on that figure and V66 puts it under 20% of what a speaker waits, so the
                     # remainder has to be found here. `monotonic` because this is a duration.
+                    if self.provisional:
+                        with _PRIORITY:
+                            _FINALS[self] = _FINALS.get(self, 0) + 1
                     self.inference_queue.put((audio_float32, time.monotonic()))
+                elif self.provisional and is_speech and len(speech_buffer) % PREVIEW_FRAMES == 0:
+                    try:
+                        self._offer_preview(speech_buffer)
+                    except Exception:
+                        logger.warning("[%s] Skipped provisional pass", self.role)
 
             except Exception as e:
                 logger.error(f"[{self.role}] Exception in VAD looping: {e}. Recovering in 2s...")
@@ -494,9 +574,17 @@ class Transcriber:
         while self.is_running:
             try:
                 try:
-                    audio_float32, queued_at = self.inference_queue.get(timeout=0.1)
+                    item = self.inference_queue.get(timeout=0.1)
                 except queue.Empty:
                     continue
+                if isinstance(item, Preview):
+                    try:
+                        self._decode_preview(item)
+                    except Exception:
+                        # Never delay the final or log unfinished words on a preview error.
+                        logger.warning("[%s] Provisional decode failed", self.role)
+                    continue
+                audio_float32, queued_at = item
 
                 queue_wait_ms = (time.monotonic() - queued_at) * 1000
 
@@ -510,6 +598,12 @@ class Transcriber:
                 start_time = time.monotonic()
                 with NPU_LOCK:
                     lock_acquired = time.monotonic()
+                    if self.provisional:
+                        with _PRIORITY:
+                            if _FINALS.get(self, 0) > 1:
+                                _FINALS[self] -= 1
+                            else:
+                                _FINALS.pop(self, None)
                     text = self._transcribe(audio_float32)
                     self.decodes += 1
                     language = getattr(self._transcribe, "last_language", None)
@@ -547,7 +641,12 @@ class Transcriber:
                             # Nothing from the exception: its message can quote the transcript.
                             logger.error(f"[{self.role}] turn listener failed")
 
+                elif self.provisional:
+                    self._clear_preview()
+
             except Exception as e:
+                if self.provisional:
+                    self._clear_preview()
                 logger.error(f"[{self.role}] Exception in inference thread: {e}")
                 time.sleep(2)
 
@@ -673,6 +772,7 @@ class Transcriber:
         self.playback_window = playback_window
         self.playback_clock = CaptureClock(self.sample_rate) if playback_window else None
         self.stream_opened = False
+        self.last_rms = 0.0
         self.decodes = self.audio_drops = 0
         self.is_running = True
         self.thread_vad = threading.Thread(target=self._processing_thread, daemon=True)
@@ -699,6 +799,7 @@ class Transcriber:
                 self.device_name, self.sample_rate, self.block_size)
             self.stream_opened = self.device_idx is not None
             if self.stream_opened:
+                self.capture_clock.opened_s = time.monotonic()
                 logger.info("[%s] Capture worker live on %r", self.role, resolved)
             else:
                 logger.error("[%s] No device resolved, track silent", self.role)
@@ -720,6 +821,7 @@ class Transcriber:
             callback=self._audio_callback
         )
         self.stream.start()
+        self.capture_clock.opened_s = time.monotonic()
         self.stream_opened = True
         opened = sd.query_devices(self.device_idx)
         logger.info(f"[{self.role}] Input stream live on [{self.device_idx}] "
@@ -767,6 +869,11 @@ class Transcriber:
                 thread.join(timeout=60.0)
                 if thread.is_alive():
                     logger.warning(f"[{self.role}] {thread_name} did not exit within 60s")
+
+        if self.provisional:
+            self._clear_preview()
+            with _PRIORITY:
+                _FINALS.pop(self, None)
 
         # Ensure any in-flight inference finished before process teardown.
         acquired = NPU_LOCK.acquire(timeout=60.0)

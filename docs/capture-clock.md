@@ -5,8 +5,10 @@ Command Line Tools and the already cached default Whisper large-v3-turbo.
 Quit Aegis first so it releases the tap. Allow system audio capture for
 the terminal. Use a quiet desktop with notifications off. The tap hears
 **all** system audio. The two app modes create temporary WAVs in a private
-directory inside the checkout and remove them on normal exit. Avoid
-private calls and use only a public speech clip.
+system temporary directory outside the checkout. If the temporary directory
+resolves inside the checkout, the probe stops before capture. Normal exit
+removes the files, but abrupt termination can leave them in an
+`aegis-probe-*` directory. Avoid private calls and use only a public speech clip.
 
 From the repository root, replace the two paths below. Use the same
 210-second conversational clip as the original report. It plays aloud

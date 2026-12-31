@@ -124,7 +124,8 @@ def begin_capture(**arming):
                     import voice_gate
                     state.warm_up(asr_model=(current.get("ASR_MODEL") or "").strip() or None,
                                   mic_device=(current.get("MIC_DEVICE") or "").strip(),
-                                  gate=voice_gate.settings_from(current))
+                                  gate=voice_gate.settings_from(current),
+                                  provisional=bootstrap.provisional_enabled(current))
                     if not bootstrap.set_readiness(bootstrap.READY, boot_id=boot_id):
                         return
                     state.start_recording(**arming)
@@ -269,10 +270,13 @@ st.markdown("""
         line-height: 1.4; overflow-wrap: anywhere;
     }
     .turn { font-size: clamp(1.25rem, 2.1vw, 2rem); font-weight: 500; }
-    .turn:not(:last-child) {
+    .turn:has(+ .turn:not(.provisional)), .turn.provisional {
         font-size: clamp(1rem, 1.4vw, 1.25rem); font-weight: 400; color: #becadb;
+    }
+    .turn:not(:last-child) {
         border-bottom: 1px solid #354255; margin-bottom: 1rem; padding-bottom: 1rem;
     }
+    .turn.provisional { font-weight: 400; color: #b3c4d9; font-style: italic; }
     .turn-role, .turn-translation-label {
         display: block; margin-bottom: 0.25rem; font-size: 0.8rem;
         font-weight: 600; letter-spacing: 0.045em; text-transform: uppercase;
@@ -1053,7 +1057,13 @@ def _transcript_html(state, max_lines=2):
     the session from view. `unsafe_allow_html` is needed for the styling, so the content has to be
     escaped rather than trusted.
     """
-    entries = state.buffer.get_full_dialogue()[-max_lines:] if max_lines else state.buffer.get_full_dialogue()
+    entries = state.buffer.live_captions()
+    if max_lines:
+        # live_captions appends drafts after the finals. Only finals use the limit.
+        end = len(entries)
+        while end and entries[end - 1].get("provisional"):
+            end -= 1
+        entries = entries[max(0, end - max_lines):]
     if not entries:
         return "Awaiting stream..."
     blocks = []
@@ -1061,6 +1071,9 @@ def _transcript_html(state, max_lines=2):
         role = entry.get("role", "")
         # "Speaker (You)" is the operator's own microphone; anything else is the room (R2).
         css = "turn-me" if "You" in role else "turn-them"
+        if entry.get("provisional"):
+            css += " provisional"
+            role += " · Provisional"
         blocks.append(
             f'<div class="turn {css}">'
             f'<span class="turn-role">{html.escape(role)}</span>'
@@ -1532,8 +1545,11 @@ def _running_live_panes():
         clock = track.capture_clock
         if clock.transport_failed:
             st.error(f"{label} capture worker failed. Stop and restart capture to restore audio.")
-        elif warning := clock.warning():
-            st.warning(f"{label} — {warning}")
+        else:
+            if clock.stalled():
+                st.warning(f"{label} has received no audio blocks for at least 3 seconds.")
+            if warning := clock.warning():
+                st.warning(f"{label} — {warning}")
         if track.audio_drops:
             st.warning(f"{label} transcription queue dropped {track.audio_drops} audio blocks.")
 

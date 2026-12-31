@@ -67,3 +67,43 @@ def test_native_channel_normalization(tmp_path):
                     str(ROOT / "tests/unit/capture_clock_fixture.c"), "-o", str(executable)],
                    check=True)
     subprocess.run([str(executable)], check=True)
+
+
+@pytest.mark.parametrize("unsafe_temp", [False, True])
+def test_probe_keeps_archives_outside_checkout(tmp_path, monkeypatch, unsafe_temp):
+    import sys
+    import tempfile
+    from tools import probe_capture as probe
+
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    clip = tmp_path / "speech.wav"
+    clip.touch()
+    temp_root = tmp_path / "temp"
+    if unsafe_temp:
+        temp_root.symlink_to(checkout, target_is_directory=True)
+    else:
+        temp_root.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp_root))
+    monkeypatch.setattr(probe, "ROOT", checkout)
+    monkeypatch.setattr(sys, "argv", ["probe_capture.py", str(clip)])
+    monkeypatch.setattr(sys, "path", sys.path.copy())
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    tap = Mock()
+    monkeypatch.setitem(sys.modules, "system_audio", SimpleNamespace(SystemAudioTap=tap))
+    monkeypatch.setattr(probe.subprocess, "run", Mock())
+    monkeypatch.setattr(probe.c, "PyDLL", Mock())
+    measure = Mock()
+    monkeypatch.setattr(probe, "measure", measure)
+
+    if unsafe_temp:
+        with pytest.raises(RuntimeError, match="outside the checkout"):
+            probe.main()
+        tap.assert_not_called()
+    else:
+        probe.main()
+        assert measure.call_count == len(probe.MODES)
+        for call in measure.call_args_list:
+            directory = call.args[-1]
+            assert not directory.resolve().is_relative_to(checkout.resolve())
+            assert not directory.exists()

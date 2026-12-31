@@ -542,7 +542,7 @@ def _render(entry):
     class State:
         class buffer:
             @staticmethod
-            def get_full_dialogue():
+            def live_captions():
                 return [entry]
     return ns["_transcript_html"](State)
 
@@ -943,3 +943,123 @@ def test_headless_playback_bounds_one_player_even_on_failure(monkeypatch, failur
     run.play()
     assert run.done.is_set() and marks == ["begin", "play", "end"]
     assert run.exit_code == (-1 if failure else 0)
+
+
+def test_only_final_source_reaches_the_record_advisor_prompt_and_copy(
+        audio_stack, state, monkeypatch):
+    import postmeeting
+    import voice_gate
+    from pathlib import Path
+
+    asr, _ = audio_stack
+    draft = "Revisable source fragment"
+    sizes = []
+
+    def decode(audio):
+        assert asr.NPU_LOCK.locked()
+        sizes.append(len(audio))
+        decode.last_language = "en"
+        return draft if len(audio) == asr.PREVIEW_FRAMES * 480 else SOURCE
+
+    monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
+    monkeypatch.setattr(voice_gate, "has_speech", lambda *args: True)
+    track = asr.Transcriber(None, "Participant", state.buffer,
+                            gate=(True, "stub", .25), provisional=True)
+    state.transcriber_other = track
+    state.translation_backend_factory = lambda s: FakeBackend(TRANSLATION)
+    state.start_recording(enable_rag=False, translation_settings={
+        "enabled": True, "target_language": "zh-TW"})
+    advisor = state.advisor = MagicMock()
+    session = state.session_id
+    block = np.ones(track.block_size, dtype=np.int16)
+    try:
+        for _ in range(asr.PREVIEW_FRAMES):
+            track.audio_queue.put((block, True))
+        assert wait_for(lambda: state.buffer.live_captions())
+        assert state.buffer.live_captions() == [
+            dict(role="Participant", text=draft, provisional=True)]
+        assert state.buffer.get_full_dialogue() == []
+        assert state.buffer.get_formatted_dialogue() == ""
+        assert not advisor.submit.called
+        for _ in range(16):
+            track.audio_queue.put((block, True))
+        for _ in range(13):
+            track.audio_queue.put((block, False))
+        assert wait_for(lambda: advisor.submit.called)
+        advisor.submit.assert_called_once_with(SOURCE, transcript="Participant: " + SOURCE)
+        assert wait_for(lambda: state.buffer.live_captions()[0].get("translation") == TRANSLATION)
+        assert state.buffer.live_captions() == state.buffer.get_full_dialogue()
+        assert sizes == [16000, asr.PREVIEW_FRAMES * 480, (asr.PREVIEW_FRAMES + 16) * 480]
+    finally:
+        state.stop_recording()
+    canonical = Path(state.history_dir) / f"Meeting_{session}.md"
+    companion = Path(state.history_dir) / f"Meeting_{session}.bilingual.md"
+    for output in (canonical, companion):
+        body = output.read_text()
+        assert SOURCE in body and draft not in body
+    assert postmeeting.read_prompt(canonical)
+    assert draft not in postmeeting.read_prompt(canonical)
+
+
+@pytest.mark.parametrize("gate_on,enabled", [(True, True), (True, False), (False, True)])
+def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enabled):
+    import voice_gate
+    from dialogue_buffer import DialogueBuffer
+
+    asr, _ = audio_stack
+    decode = MagicMock(return_value="False line from noise")
+    monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
+    gate = MagicMock(return_value=False)
+    monkeypatch.setattr(voice_gate, "has_speech", gate)
+    buf = DialogueBuffer()
+    track = asr.Transcriber(None, "Participant", buf, gate=(gate_on, "stub", .25),
+                            provisional=enabled)
+    track.start(open_input_stream=False)
+    try:
+        block = np.zeros(track.block_size, dtype=np.int16)
+        for _ in range(asr.PREVIEW_FRAMES + 1):
+            track.audio_queue.put((block, True))
+        assert wait_for(track.audio_queue.empty)
+        assert gate.call_count == int(enabled and gate_on)
+        if gate.called:
+            assert gate.call_args.args[1:] == ("stub", .25, 16000)
+        assert decode.call_count == 1  # warm-up only
+        assert not buf.live_captions()
+        if gate_on:
+            for _ in range(13):
+                track.audio_queue.put((block, False))
+            assert wait_for(lambda: gate.call_count == 1 + int(enabled))
+            assert gate.call_args.args[1:] == ("stub", .25, 16000)
+            assert decode.call_count == 1 and not buf.live_captions()
+    finally:
+        track.stop()
+
+
+def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, monkeypatch):
+    from dialogue_buffer import DialogueBuffer
+
+    asr, _ = audio_stack
+    calls = []
+
+    def decode(audio):
+        # A plain function has no .preview attribute, so every decode is counted.
+        calls.append(len(audio))
+        return "Only when free"
+
+    monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
+    buf = DialogueBuffer()
+    speaker, other = [asr.Transcriber(None, role, buf, gate=(True, "stub", .25),
+                                      provisional=True) for role in ("Speaker", "Participant")]
+    assert calls == [16000, 16000]  # Both tracks warmed up.
+    calls.clear()
+    speaker.is_running = True
+    request = asr.Preview(0, np.ones(9600, dtype=np.float32))
+    with asr.NPU_LOCK:
+        speaker._decode_preview(request)
+    asr._FINALS[other] = 1
+    speaker._decode_preview(request)
+    del asr._FINALS[other]
+    assert not buf.live_captions() and not calls
+    speaker._segment += 1
+    speaker._decode_preview(request)
+    assert not buf.live_captions() and not calls
