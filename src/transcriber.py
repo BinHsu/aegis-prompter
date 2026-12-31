@@ -28,6 +28,7 @@ NPU_LOCK = threading.Lock()
 # queue, including the gap between a worker taking the item and acquiring Metal.
 _PRIORITY = threading.Lock()
 _FINALS = WeakKeyDictionary()
+EARLY_PREVIEW_FRAMES = 10  # 300 ms, the shortest segment eligible for a final.
 PREVIEW_FRAMES = 20  # 600 ms of voiced frames, excluding pauses.
 
 
@@ -302,13 +303,14 @@ class Transcriber:
 
     def __init__(self, device_idx, role, buffer_instance,
                  model_path="mlx-community/whisper-large-v3-turbo",
-                 device_name=None, gate=None, provisional=False):
+                 device_name=None, gate=None, provisional=False, early_preview=False):
         # `gate` is `(enabled, model_id, min_speech_s)` from `voice_gate.settings_from`, or `None`
         # for the behaviour every version before 2026-08-18 had: transcribe every segment. Passed
         # in rather than read here, because `Transcriber` reads no configuration -- `.env` is the
         # app's (R32) and a capture object that consulted it would be a second reader.
         self._gate_enabled, self._gate_model, self._gate_min_speech = gate or (False, "", None)
         self.provisional = provisional and self._gate_enabled
+        self.early_preview = early_preview
         self._segment = 0
         self._visible_segment = None
         self._preview_lock = threading.Lock()
@@ -549,7 +551,10 @@ class Transcriber:
                         with _PRIORITY:
                             _FINALS[self] = _FINALS.get(self, 0) + 1
                     self.inference_queue.put((audio_float32, time.monotonic()))
-                elif self.provisional and is_speech and len(speech_buffer) % PREVIEW_FRAMES == 0:
+                elif self.provisional and is_speech and (
+                        len(speech_buffer) % PREVIEW_FRAMES == 0
+                        or (self.early_preview and len(speech_buffer) == EARLY_PREVIEW_FRAMES)):
+                    # Keep the regular cadence even if the first short pass is skipped.
                     try:
                         self._offer_preview(speech_buffer)
                     except Exception:

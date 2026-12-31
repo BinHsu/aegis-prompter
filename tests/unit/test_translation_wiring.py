@@ -1035,6 +1035,31 @@ def test_preview_obeys_gate_and_opt_in(audio_stack, monkeypatch, gate_on, enable
         track.stop()
 
 
+@pytest.mark.parametrize("early,expected", [(False, [20, 40]), (True, [10, 20, 40])])
+def test_first_preview_keeps_regular_gate_checks(audio_stack, monkeypatch, early, expected):
+    import voice_gate
+    from dialogue_buffer import DialogueBuffer
+
+    asr, _ = audio_stack
+    decode = MagicMock(return_value="Rejected by gate")
+    monkeypatch.setattr(asr, "resolve_backend", lambda path: ("stub", decode))
+    gate = MagicMock(return_value=False)
+    monkeypatch.setattr(voice_gate, "has_speech", gate)
+    track = asr.Transcriber(None, "Participant", DialogueBuffer(), gate=(True, "stub", .25),
+                            provisional=True, early_preview=early)
+    track.start(open_input_stream=False)
+    try:
+        block = np.zeros(track.block_size, dtype=np.int16)
+        for _ in range(41):
+            track.audio_queue.put((block, True))
+        assert wait_for(track.audio_queue.empty)
+        assert [len(c.args[0]) for c in gate.call_args_list] == [
+            n * track.block_size for n in expected]
+        assert decode.call_count == 1  # Warm-up only.
+    finally:
+        track.stop()
+
+
 def test_busy_decoder_and_other_tracks_pending_final_skip_preview(audio_stack, monkeypatch):
     from dialogue_buffer import DialogueBuffer
 

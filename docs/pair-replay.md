@@ -94,6 +94,9 @@ loads as measurements of a live call. Each row names its `mode` as
 For the #15 comparison, run one pair at a time with the benchmark cache.
 Append `--provisional` to each command for its second pass. This flag
 enables the same 600 ms preview interval as the app and requires real time.
+To test an earlier start, use `--provisional --early-preview` on S2 T6 and S3 T2.
+This adds one gated attempt at 300 ms of voiced frames per segment, then
+keeps the 600 ms, 1200 ms and later attempts. Check `early_preview` in the JSON.
 Whisper uses one greedy pass (`temperature=0.0`) for each preview to avoid
 sampled retries on unfinished speech. Its final decode keeps the default
 temperature schedule. Both Cohere models use their normal decoder throughout.

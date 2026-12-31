@@ -109,6 +109,9 @@ SETTINGS_FIELDS = [
           help="Set to true for lighter, revisable words while someone speaks. Only final "
                "lines are saved, translated or sent to advisors. Extra decoding may increase "
                "latency. Requires the voice gate and a restart."),
+    Field("EARLY_PREVIEW", "Try a first preview at 300 ms", default="false",
+          help="Requires provisional source captions and a restart. The extra pass uses "
+               "the same voice gate and can introduce more revisions."),
     # **On by default since 2026-08-20** (`docs/decisions/0015`), on the operator's decision after
     # V97 measured an hour with it genuinely live: 67 rejections, worst-case queue dwell down from
     # 6521 to 2898 ms, and latency unchanged within noise. Ungated the shipped model invents an
@@ -404,6 +407,12 @@ def provisional_enabled(settings):
     return (settings.get("PROVISIONAL_SOURCE") or "").strip().lower() in ("true", "yes", "on", "1")
 
 
+def early_preview_enabled(settings):
+    """An early pass never enables captions on its own."""
+    return provisional_enabled(settings) and (
+        settings.get("EARLY_PREVIEW") or "").strip().lower() in ("true", "yes", "on", "1")
+
+
 def fingerprint(settings):
     """A stable digest of the settings that this process bakes into its environment.
 
@@ -414,7 +423,7 @@ def fingerprint(settings):
     # module global, so a changed model id cannot take effect in a live process. The gate toggle
     # and its floor, like the caption mode, are bound to each track at warm-up.
     keys = ("STORAGE_ROOT", "AUDIO_ARCHIVE_DIR", "ASR_MODEL", "ASR_OPT_IN", "EMBEDDING_MODEL",
-            "VAD_GATE", "VAD_MODEL", "VAD_MIN_SPEECH", "PROVISIONAL_SOURCE")
+            "VAD_GATE", "VAD_MODEL", "VAD_MIN_SPEECH", "PROVISIONAL_SOURCE", "EARLY_PREVIEW")
     return "|".join(f"{k}={settings.get(k, '')}" for k in keys)
 
 
