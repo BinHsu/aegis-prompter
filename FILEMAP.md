@@ -13,7 +13,7 @@ rather than trusting this file:
 python tools/gen_filemap.py
 ```
 
-**104 Python files.**
+**106 Python files.**
 
 ## `src/`
 
@@ -1047,6 +1047,14 @@ Pair replay tests over synthetic frames and stub engines. No native models or de
 - `test_replay_reuses_verified_installations_only()` (L140)
 - `test_replay_refuses_private_or_disqualified_pair()` (L161)
 
+### `tests/unit/test_replay_stream.py` — 98 lines
+
+Synthetic dual-stream timing and revision checks. No hardware or weights.
+
+- `test_simultaneous_tracks_keep_separate_locked_decoder_caches()` (L11)
+- `test_latency_percentiles_revisions_and_cer()` (L77)
+- `test_word_alignment_prefers_preserving_existing_words()` (L91)
+
 ### `tests/unit/test_screen_speech.py` — 55 lines
 
 Exercise benchmark contracts without external services, weights or audio hardware.
@@ -1727,6 +1735,21 @@ Replay a public WAV through one offline speech and subtitle pair on macOS.
 - `cer()` (L308)
 - `summarize()` (L334)
 - `run()` (L360)
+
+### `tools/replay_stream.py` — 191 lines
+
+Measure native S4 streaming on two simultaneous public ASCEND tracks.
+
+- `words()` (L20)
+- `revisions()` (L26)
+- `class Line` (L41)
+  - `emit()`
+  - `finish()`
+- `score()` (L56)
+- `class Track` (L82)
+  - `push()`
+- `replay()` (L118)
+- `run()` (L145)
 
 ### `tools/rescore_leakage_micro.py` — 115 lines
 
