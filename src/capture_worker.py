@@ -12,7 +12,8 @@ from audio_devices import resolve_input_device
 
 # Same 90 s bound as the VAD queue. Only the sender may wait for the UI process.
 BUFFER_BLOCKS = 3000
-STOP_TIMEOUT = 2
+# Stop can arrive while the reader is several seconds behind the sender.
+STOP_TIMEOUT = 10
 FLAGS = ("input_overflow", "input_underflow", "output_overflow", "output_underflow",
          "priming_output")
 

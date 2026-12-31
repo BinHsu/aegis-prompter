@@ -1532,8 +1532,11 @@ def _running_live_panes():
         clock = track.capture_clock
         if clock.transport_failed:
             st.error(f"{label} capture worker failed. Stop and restart capture to restore audio.")
-        elif warning := clock.warning():
-            st.warning(f"{label} — {warning}")
+        else:
+            if clock.stalled():
+                st.warning(f"{label} has received no audio blocks for at least 3 seconds.")
+            if warning := clock.warning():
+                st.warning(f"{label} — {warning}")
         if track.audio_drops:
             st.warning(f"{label} transcription queue dropped {track.audio_drops} audio blocks.")
 

@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1617 lines
+### `src/app.py` — 1620 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L47)
@@ -166,12 +166,12 @@ Opt-in playback controller. No audio stack or Streamlit imports at boot.
   - `play()`
   - `report()`
 
-### `src/capture_worker.py` — 170 lines
+### `src/capture_worker.py` — 171 lines
 
 One independent PortAudio interpreter per live track, with no model or UI imports.
 
-- `serve()` (L20)
-- `class LiveInput` (L66)
+- `serve()` (L21)
+- `class LiveInput` (L67)
   - `start()`
   - `_receive()`
   - `close()`
@@ -354,7 +354,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 777 lines
+### `src/transcriber.py` — 788 lines
 
 - `class ASRBackend` (L27)
 - `_local_model()` (L34)
@@ -368,8 +368,9 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `class CaptureClock` (L194)
   - `observe()`
   - `totals()`
+  - `stalled()`
   - `warning()`
-- `class Transcriber` (L259)
+- `class Transcriber` (L267)
   - `find_device_index()`
   - `warm_model()`
   - `_capture_loss()`
@@ -551,7 +552,7 @@ Unit tests for tools/analyze_soak_contention.py (no audio, no devices, no NPU).
 - `test_a_shift_of_exactly_the_span_is_a_no_op()` (L101)
 - `test_median_ratio_withholds_itself_when_a_group_is_too_small()` (L113)
 
-### `tests/unit/test_app_screens.py` — 865 lines
+### `tests/unit/test_app_screens.py` — 872 lines
 
 Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test harness.
 
@@ -736,7 +737,7 @@ The dialogue buffer, and the advisor slots it now keeps apart (V24).
 - `test_the_outcome_is_appended_with_durations_and_any_loss()` (L351)
 - `test_a_session_that_never_finishes_still_says_it_was_armed()` (L375)
 
-### `tests/unit/test_capture_metrics.py` — 287 lines
+### `tests/unit/test_capture_metrics.py` — 344 lines
 
 Full-app counters with synthetic callbacks, local temporary WAVs and no devices.
 
@@ -748,12 +749,14 @@ Full-app counters with synthetic callbacks, local temporary WAVs and no devices.
 - `test_decode_counts_include_rejected_text_and_exclude_warmup()` (L100)
 - `test_failed_writer_cannot_hang_stop_with_a_full_queue()` (L112)
 - `fake_input()` (L134)
-- `test_child_timestamps_survive_a_stalled_reader_and_stop_drains()` (L176)
-- `test_worker_never_uses_stale_index_for_missing_device()` (L210)
-- `test_worker_loss_is_distinct_from_vad_and_writer_drops()` (L220)
-- `test_stop_reaps_a_hung_input_and_joins_the_reader()` (L233)
-- `test_start_surfaces_portaudio_open_failure()` (L251)
-- `test_transport_overflow_reaches_the_reader_before_stop()` (L262)
+- `test_child_timestamps_survive_a_stalled_reader_and_stop_drains()` (L182)
+- `test_worker_never_uses_stale_index_for_missing_device()` (L216)
+- `test_worker_loss_is_distinct_from_vad_and_writer_drops()` (L226)
+- `test_live_stall_resets_meter_and_silent_blocks_clear_it()` (L239)
+- `test_stop_drains_two_seconds_of_audio_after_three_second_reader_stall()` (L264)
+- `test_stop_reaps_a_hung_input_and_joins_the_reader()` (L290)
+- `test_start_surfaces_portaudio_open_failure()` (L308)
+- `test_transport_overflow_reaches_the_reader_before_stop()` (L319)
 
 ### `tests/unit/test_diarize.py` — 258 lines
 
