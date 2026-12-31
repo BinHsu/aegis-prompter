@@ -29,7 +29,9 @@ All notable changes to this project are documented in this file.
 ### Fixed
 - Stop reaps an unresponsive capture worker. Start shows the underlying
   PortAudio open error. During capture, track warnings flag missing audio,
-  queue drops and worker failures.
+  queue drops and worker failures. After three seconds without audio blocks,
+  the meter resets and a warning appears until blocks resume. Stop allows
+  ten seconds for the worker to drain queued audio before terminating it.
 - Fixed cold startup after Archive Re-listen. Running Archive first no longer
   prevents the initial model download. Inference remains offline.
 - Blocked S2 with T2 after the pair exceeded 7 GB. A blocked subtitle

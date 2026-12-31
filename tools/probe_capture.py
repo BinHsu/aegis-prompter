@@ -143,8 +143,11 @@ def main():
     sys.path.insert(0, str(ROOT / "src"))
     from system_audio import SystemAudioTap
 
-    with tempfile.TemporaryDirectory(dir=ROOT) as temp:
-        directory = Path(temp)
+    with tempfile.TemporaryDirectory(prefix="aegis-probe-") as temp:
+        # TMPDIR may point into the checkout. Never record system audio there.
+        directory = Path(temp).resolve(strict=True)
+        if directory.is_relative_to(ROOT):
+            raise RuntimeError("Set TMPDIR to a location outside the checkout")
         binary = directory / "clock.dylib"
         subprocess.run(["clang", "-dynamiclib", "-framework", "CoreAudio", "-framework",
                         "CoreFoundation", str(ROOT / "tools/capture_clock.c"), "-o", str(binary)],

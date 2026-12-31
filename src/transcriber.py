@@ -216,6 +216,7 @@ class CaptureClock:
         self.rate = rate
         self.expected_adc = None
         self.callbacks = 0
+        self.opened_s = None
         self.first_s = self.last_s = None
         self.frames = 0
         self.gaps = 0
@@ -260,6 +261,13 @@ class CaptureClock:
                     adc_gaps=self.gaps, missing_frames=self.missing_frames,
                     reversals=self.backward, unavailable=self.invalid,
                     flags=self.status_counts.copy())
+
+    def stalled(self):
+        """Only live inputs have a deadline, including before the first block."""
+        if self.opened_s is None:
+            return False
+        last = self.last_s if self.last_s is not None else self.opened_s
+        return time.monotonic() - last >= 3.0
 
     def warning(self):
         if not (self.gaps or self.backward or self.invalid or self.status_counts
@@ -382,7 +390,7 @@ class Transcriber:
             return
 
         window = self.playback_window
-        if window is not None and arrival is None:
+        if arrival is None and (window is not None or self.capture_clock.opened_s is not None):
             arrival = time.monotonic()
         self.capture_clock.observe(frames, time_info, status, arrival)
         if window is not None and window.contains(arrival):
@@ -417,7 +425,7 @@ class Transcriber:
 
     def get_rms(self):
         """Retrieves latest audio strength (0.0 ~ 1.0)"""
-        return self.last_rms
+        return 0.0 if self.capture_clock.stalled() else self.last_rms
 
     def _passes_gate(self, audio):
         if not self._gate_enabled:
@@ -764,6 +772,7 @@ class Transcriber:
         self.playback_window = playback_window
         self.playback_clock = CaptureClock(self.sample_rate) if playback_window else None
         self.stream_opened = False
+        self.last_rms = 0.0
         self.decodes = self.audio_drops = 0
         self.is_running = True
         self.thread_vad = threading.Thread(target=self._processing_thread, daemon=True)
@@ -790,6 +799,7 @@ class Transcriber:
                 self.device_name, self.sample_rate, self.block_size)
             self.stream_opened = self.device_idx is not None
             if self.stream_opened:
+                self.capture_clock.opened_s = time.monotonic()
                 logger.info("[%s] Capture worker live on %r", self.role, resolved)
             else:
                 logger.error("[%s] No device resolved, track silent", self.role)
@@ -811,6 +821,7 @@ class Transcriber:
             callback=self._audio_callback
         )
         self.stream.start()
+        self.capture_clock.opened_s = time.monotonic()
         self.stream_opened = True
         opened = sd.query_devices(self.device_idx)
         logger.info(f"[{self.role}] Input stream live on [{self.device_idx}] "

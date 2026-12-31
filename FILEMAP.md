@@ -43,7 +43,7 @@ Advisor backends: retrieval, generation, and the routing between them.
   - `status()`
 - `build_advisor()` (L493)
 
-### `src/app.py` — 1630 lines
+### `src/app.py` — 1633 lines
 
 - `mute_event_loop_closed()` (L14)
 - `read_host_header()` (L47)
@@ -167,12 +167,12 @@ Opt-in playback controller. No audio stack or Streamlit imports at boot.
   - `play()`
   - `report()`
 
-### `src/capture_worker.py` — 170 lines
+### `src/capture_worker.py` — 171 lines
 
 One independent PortAudio interpreter per live track, with no model or UI imports.
 
-- `serve()` (L20)
-- `class LiveInput` (L66)
+- `serve()` (L21)
+- `class LiveInput` (L67)
   - `start()`
   - `_receive()`
   - `close()`
@@ -357,7 +357,7 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `normalize_phrase()` (L63)
 - `is_acceptable()` (L72)
 
-### `src/transcriber.py` — 873 lines
+### `src/transcriber.py` — 884 lines
 
 - `class Preview` (L34)
 - `class ASRBackend` (L39)
@@ -372,8 +372,9 @@ Pure text filters applied to ASR output before it reaches the dialogue buffer.
 - `class CaptureClock` (L212)
   - `observe()`
   - `totals()`
+  - `stalled()`
   - `warning()`
-- `class Transcriber` (L277)
+- `class Transcriber` (L285)
   - `find_device_index()`
   - `warm_model()`
   - `_capture_loss()`
@@ -559,7 +560,7 @@ Unit tests for tools/analyze_soak_contention.py (no audio, no devices, no NPU).
 - `test_a_shift_of_exactly_the_span_is_a_no_op()` (L101)
 - `test_median_ratio_withholds_itself_when_a_group_is_too_small()` (L113)
 
-### `tests/unit/test_app_screens.py` — 884 lines
+### `tests/unit/test_app_screens.py` — 891 lines
 
 Screen-routing tests for `src/app.py`, driven through Streamlit's own app-test harness.
 
@@ -746,7 +747,7 @@ The dialogue buffer, and the advisor slots it now keeps apart (V24).
 - `test_a_session_that_never_finishes_still_says_it_was_armed()` (L375)
 - `test_live_captions_escape_replace_and_clear_independent_drafts()` (L386)
 
-### `tests/unit/test_capture_metrics.py` — 287 lines
+### `tests/unit/test_capture_metrics.py` — 344 lines
 
 Full-app counters with synthetic callbacks, local temporary WAVs and no devices.
 
@@ -758,12 +759,14 @@ Full-app counters with synthetic callbacks, local temporary WAVs and no devices.
 - `test_decode_counts_include_rejected_text_and_exclude_warmup()` (L100)
 - `test_failed_writer_cannot_hang_stop_with_a_full_queue()` (L112)
 - `fake_input()` (L134)
-- `test_child_timestamps_survive_a_stalled_reader_and_stop_drains()` (L176)
-- `test_worker_never_uses_stale_index_for_missing_device()` (L210)
-- `test_worker_loss_is_distinct_from_vad_and_writer_drops()` (L220)
-- `test_stop_reaps_a_hung_input_and_joins_the_reader()` (L233)
-- `test_start_surfaces_portaudio_open_failure()` (L251)
-- `test_transport_overflow_reaches_the_reader_before_stop()` (L262)
+- `test_child_timestamps_survive_a_stalled_reader_and_stop_drains()` (L182)
+- `test_worker_never_uses_stale_index_for_missing_device()` (L216)
+- `test_worker_loss_is_distinct_from_vad_and_writer_drops()` (L226)
+- `test_live_stall_resets_meter_and_silent_blocks_clear_it()` (L239)
+- `test_stop_drains_two_seconds_of_audio_after_three_second_reader_stall()` (L264)
+- `test_stop_reaps_a_hung_input_and_joins_the_reader()` (L290)
+- `test_start_surfaces_portaudio_open_failure()` (L308)
+- `test_transport_overflow_reaches_the_reader_before_stop()` (L319)
 
 ### `tests/unit/test_diarize.py` — 258 lines
 
@@ -976,7 +979,7 @@ Nothing in the suite may write into the operator's private directories.
 - `_snapshot()` (L25)
 - `test_no_test_writes_into_the_real_private_directories()` (L36)
 
-### `tests/unit/test_probe_capture.py` — 69 lines
+### `tests/unit/test_probe_capture.py` — 109 lines
 
 Clock comparison fixtures use independent epochs and one shared arrival window.
 
@@ -984,6 +987,7 @@ Clock comparison fixtures use independent epochs and one shared arrival window.
 - `test_missing_or_invalid_native_trace_is_inconclusive()` (L29)
 - `test_probe_loads_only_in_inference_and_excludes_warmup()` (L34)
 - `test_native_channel_normalization()` (L58)
+- `test_probe_keeps_archives_outside_checkout()` (L73)
 
 ### `tests/unit/test_queue_wait_instrumentation.py` — 210 lines
 
@@ -1737,7 +1741,7 @@ Turn V94's "both failures are reachable" into a rate, unattended.
 - `classify()` (L125)
 - `main()` (L134)
 
-### `tools/probe_capture.py` — 165 lines
+### `tools/probe_capture.py` — 168 lines
 
 Compare simultaneous HAL and PortAudio delivery during identical local playback.
 
